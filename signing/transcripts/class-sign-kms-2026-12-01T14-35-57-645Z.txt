@@ -1,0 +1,9 @@
+# class-artifact signing run
+# mode:        kms
+# started:     2026-12-01T14:35:57.645Z
+# network:     mainnet
+# artifacts:   1
+# signer calls: 1 (exactly one per artifact, asserted)
+# verification method: did:web:credentials.andamio.io#key-2026-07
+
+e60f29abf7a3f348bf4f51a078dae6f53cd3bc065d74632d3f67d785.df12e7317cd2051d0c0a5cb0b6441c90d4c5c8a7a50a30f1d8621449a7f9845f  sha256=53a8c02fc8d66fb051e4fee00eef6b25639e4a9c701356793ef4b4fedf779cd4  proofValue=z5upzhJb5UFBTUM4ST4pNQDm…

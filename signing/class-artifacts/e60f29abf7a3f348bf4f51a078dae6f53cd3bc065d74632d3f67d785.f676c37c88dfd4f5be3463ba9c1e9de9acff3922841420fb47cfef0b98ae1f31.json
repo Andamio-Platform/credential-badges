@@ -1,0 +1,71 @@
+{
+  "@context": [
+    "https://www.w3.org/ns/credentials/v2",
+    "https://purl.imsglobal.org/spec/ob/v3p0/context-3.0.3.json",
+    "https://credentials.andamio.io/context/v1.jsonld"
+  ],
+  "id": "urn:andamio:badge:mainnet:e60f29abf7a3f348bf4f51a078dae6f53cd3bc065d74632d3f67d785:f676c37c88dfd4f5be3463ba9c1e9de9acff3922841420fb47cfef0b98ae1f31",
+  "type": [
+    "VerifiableCredential",
+    "OpenBadgeCredential"
+  ],
+  "issuer": {
+    "id": "did:web:credentials.andamio.io",
+    "type": [
+      "Profile",
+      "AttestationHost"
+    ],
+    "name": "Andamio",
+    "url": "https://credentials.andamio.io",
+    "description": "Andamio is the protocol-layer attestation host for a multi-party credential process. The substantive authority for any credential issued through Andamio is split across the course owner (the Access Token holder who created the course), the assessor (the teacher who evaluated the work), and the Cardano chain (the immutable record). Andamio's cryptographic signature attests that this multi-party process completed correctly on-chain. It does not claim authority over what the credential means."
+  },
+  "validFrom": "2026-07-01T00:00:00Z",
+  "name": "SPO Academy Orientation",
+  "description": "Defines the \"SPO Academy Orientation\" credential of the \"SPO Online Business Academy\" course on Andamio (Cardano mainnet). This describes what the credential means and does not assert that any person holds it. A credential naming its holder is issued separately, per holder.",
+  "credentialSubject": {
+    "id": "urn:andamio:course:e60f29abf7a3f348bf4f51a078dae6f53cd3bc065d74632d3f67d785:f676c37c88dfd4f5be3463ba9c1e9de9acff3922841420fb47cfef0b98ae1f31",
+    "type": [
+      "AchievementSubject"
+    ],
+    "achievement": {
+      "id": "urn:andamio:course:e60f29abf7a3f348bf4f51a078dae6f53cd3bc065d74632d3f67d785:f676c37c88dfd4f5be3463ba9c1e9de9acff3922841420fb47cfef0b98ae1f31",
+      "type": [
+        "Achievement"
+      ],
+      "name": "SPO Academy Orientation",
+      "description": "SPO Academy Orientation — SPO Online Business Academy",
+      "criteria": {
+        "narrative": "This credential is defined by the \"SPO Online Business Academy\" course on Andamio (Cardano mainnet). It is awarded for the \"SPO Academy Orientation\" module, assessed through the course's on-chain assignment flow and recorded by a credential_claim transaction. This artifact defines those terms and does not assert that any person has met them."
+      }
+    }
+  },
+  "evidence": [
+    {
+      "id": "https://andamioscan.io/courses/e60f29abf7a3f348bf4f51a078dae6f53cd3bc065d74632d3f67d785",
+      "type": [
+        "OnChainCredentialAnchor",
+        "Evidence"
+      ],
+      "name": "Cardano on-chain anchor",
+      "network": "mainnet",
+      "policyId": "e60f29abf7a3f348bf4f51a078dae6f53cd3bc065d74632d3f67d785"
+    }
+  ],
+  "credentialStatus": {
+    "id": "https://credentials.andamio.io/status/key-epoch-2026-07.json#0",
+    "type": "BitstringStatusListEntry",
+    "statusPurpose": "suspension",
+    "statusListIndex": "0",
+    "statusListCredential": "https://credentials.andamio.io/status/key-epoch-2026-07.json"
+  },
+  "proof": [
+    {
+      "type": "DataIntegrityProof",
+      "created": "2026-07-01T00:00:00Z",
+      "verificationMethod": "did:web:credentials.andamio.io#key-2026-07",
+      "cryptosuite": "eddsa-rdfc-2022",
+      "proofPurpose": "assertionMethod",
+      "proofValue": "z5r7YwtCmkoa9yqxsQ3BwPYXGKsxvv1JbsbhdzgdwXcYs7M27qHPQ7HtNf6vtg9cJxyNVBXWXwrEXUM1v3k9Bu3B1"
+    }
+  ]
+}
