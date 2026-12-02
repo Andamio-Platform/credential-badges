@@ -224,6 +224,11 @@ jobs:
           echo "$holder_body" | grep -q 'data-holder-list' || { echo "holder shell missing render hook"; exit 1; }
           echo "$holder_body" | grep -q 'src="/badges/_holder.js"' || { echo "holder shell missing client module"; exit 1; }
           echo "/badges/$STEM/james serves the holder viewer shell"
+          # #211: holder views stay out of search; the badge page does not.
+          curl -sfI "http://localhost:8080/badges/$STEM/james" | grep -qi '^x-robots-tag: noindex' || { echo "holder view missing X-Robots-Tag: noindex"; exit 1; }
+          if curl -sfI "http://localhost:8080/badges/$STEM" | grep -qi '^x-robots-tag'; then echo "badge page must stay indexable"; exit 1; fi
+          curl -sf "http://localhost:8080/robots.txt" | grep -qx 'Allow: /' || { echo "robots.txt missing Allow: /"; exit 1; }
+          echo "/robots.txt allows crawling; holder views send noindex"
           # Phase 3 verification states: the shell ships the arrival-verdict
           # region (the explicit answer to "does THIS holder hold THIS
           # credential?") and the legend that names not-found/indeterminate AND

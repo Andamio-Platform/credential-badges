@@ -48,6 +48,16 @@ server {
     # the request URI has no .jsonld extension — set the type explicitly
     # rather than relying on the served file's extension. Unlike versioned
     # contexts this profile is mutable, so it is cached but NOT immutable.
+    # Crawling stays open: badge links are meant to be posted, and link
+    # previews come from crawlers that read robots.txt. Holder views opt out of
+    # search with X-Robots-Tag below (#211). Served inline, so nothing is added
+    # to the web root.
+    location = /robots.txt {
+        default_type text/plain;
+        add_header Cache-Control "public, max-age=86400";
+        return 200 "User-agent: *\nAllow: /\n";
+    }
+
     location = /issuer {
         default_type application/ld+json;
         add_header Cache-Control "public, max-age=86400";
@@ -194,6 +204,9 @@ server {
         # URLs never move.
         location ~ "^/badges/[0-9a-f]{56}\.[0-9a-f]{64}/[A-Za-z0-9_-]{1,64}$" {
             add_header Cache-Control "public, max-age=86400";
+            # A holder view is a page about one learner: crawlable, so link
+            # previews work, but never listed in search (#211).
+            add_header X-Robots-Tag "noindex" always;
             try_files /badges/_holder.html =404;
         }
     }
