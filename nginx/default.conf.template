@@ -42,12 +42,6 @@ server {
         try_files $uri =404;
     }
 
-    # Hosted OB 3.0 issuer Profile. Credentials carry `issuer.url`
-    # "https://credentials.andamio.io/issuer" (no extension); strict OB 3.0
-    # verifiers dereference it and expect application/ld+json. Exact-match so
-    # the request URI has no .jsonld extension — set the type explicitly
-    # rather than relying on the served file's extension. Unlike versioned
-    # contexts this profile is mutable, so it is cached but NOT immutable.
     # Crawling stays open: badge links are meant to be posted, and link
     # previews come from crawlers that read robots.txt. Holder views opt out of
     # search with X-Robots-Tag below (#211). Served inline, so nothing is added
@@ -58,6 +52,12 @@ server {
         return 200 "User-agent: *\nAllow: /\n";
     }
 
+    # Hosted OB 3.0 issuer Profile. Credentials carry `issuer.url`
+    # "https://credentials.andamio.io/issuer" (no extension); strict OB 3.0
+    # verifiers dereference it and expect application/ld+json. Exact-match so
+    # the request URI has no .jsonld extension — set the type explicitly
+    # rather than relying on the served file's extension. Unlike versioned
+    # contexts this profile is mutable, so it is cached but NOT immutable.
     location = /issuer {
         default_type application/ld+json;
         add_header Cache-Control "public, max-age=86400";
