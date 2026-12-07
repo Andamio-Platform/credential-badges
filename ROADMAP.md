@@ -187,8 +187,8 @@ extracted, not rebuilt. Architecture map: [`docs/architecture/`](docs/architectu
 
 ## Extract — during incubation
 
-- [ ] Layer map that separates core, adapter, presentation, and deployment ([`docs/architecture/README.md`](docs/architecture/README.md))
-- [ ] Evidence-adapter contract ([`docs/architecture/evidence-adapter.md`](docs/architecture/evidence-adapter.md))
+- [x] Layer map that separates core, adapter, presentation, and deployment ([`docs/architecture/README.md`](docs/architecture/README.md))
+- [x] Evidence-adapter contract ([`docs/architecture/evidence-adapter.md`](docs/architecture/evidence-adapter.md))
 - [ ] Source-neutral credential core beside the existing mapper, with a CI equivalence test (`core(adapter(anchor))` = `mapCredential(anchor)`)
 - [ ] Cardano/Andamio repackaged as the first adapter, wrapping the existing anchor gate unchanged
 - [ ] Issuer service switched to the core and adapter path. **Signed bytes and expansion pins must not move.**

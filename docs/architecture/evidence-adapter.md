@@ -5,7 +5,7 @@ is the only source-specific piece of the issuance path. Everything after it
 (credential assembly, signing, status, presentation, verification) is shared.
 
 This document is the contract. It is normative for any adapter in this
-repository. Changing it requires a decision record and a maintainer vote (see `GOVERNANCE.md`, proposed alongside this document).
+repository. Changing it requires a decision record and a maintainer vote (see `GOVERNANCE.md`).
 
 The key words MUST, MUST NOT, SHOULD, and MAY are used as in RFC 2119.
 
@@ -150,8 +150,9 @@ an adapter never sees a signing key.
 | `extensions` | `courseOwner` |
 
 Wrapping the existing gate this way must leave the signed output unchanged.
-`core(adapter.fromAnchor(anchor))` must equal today's `mapCredential(anchor)`,
-and that is enforced by a test.
+`core(adapter.resolve(request))` must equal today's `mapCredential(anchor)` for
+the same claim. The test that enforces it comes with the adapters PR
+(Andamio-Platform/credential-badges#183).
 
 ## Writing a new adapter
 
@@ -160,5 +161,5 @@ and that is enforced by a test.
 2. Write a decision record if the adapter needs new vocabulary.
 3. Implement `resolve()` with the rules above. Start with the refusal tests.
 4. Publish any new context at a version URL, sha256-pinned.
-5. Add a row to `ADOPTERS.md` (proposed alongside this document) if you run it in production
+5. Add a row to `ADOPTERS.md` if you run it in production
    or a pilot.
