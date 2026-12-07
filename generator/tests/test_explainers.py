@@ -122,6 +122,9 @@ def test_signing_claims_match_the_registry():
         assert "every andamio badge carries two" in pages["how-to-check"].lower(), \
             "the status note must say every badge carries an anchor and a signature"
     else:
+        for name, html in pages.items():
+            assert "every andamio badge carries two" not in html.lower(), \
+                f"{name} says every badge is signed, but {total - signed} of {total} are not"
         assert "isn't signed yet" in pages["how-to-check"], \
             f"{total - signed} of {total} badges are unsigned: the check page must say what to do"
     print(f"  ✅ signing copy matches the registry ({signed}/{total} signed)")
