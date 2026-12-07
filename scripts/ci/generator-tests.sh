@@ -10,6 +10,7 @@ python3 generator/tests/test_render.py
 python3 generator/tests/test_api_client.py
 python3 generator/tests/test_fetch.py
 python3 generator/tests/test_reconcile.py
+python3 generator/tests/test_placeholder.py
 python3 generator/tests/test_og.py
 python3 generator/tests/test_page.py
 python3 generator/tests/test_explainers.py

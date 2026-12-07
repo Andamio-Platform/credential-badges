@@ -10,11 +10,12 @@ export PYTHONDONTWRITEBYTECODE := 1
 
 WC := web-component
 
-.PHONY: help badges verify fetch fonts designer-fonts reconcile pngs og-cards pages explainers holder web-component sign-badge ci-local
+.PHONY: help badges placeholder verify fetch fonts designer-fonts reconcile pngs og-cards pages explainers holder web-component sign-badge ci-local
 
 help:
 	@echo "Credential badge generator:"
 	@echo "  make badges    - regenerate badges/ from $(GEN)/credentials.json (offline, deterministic; self-prunes orphans)"
+	@echo "  make placeholder - regenerate badges/_placeholder.svg, the not-yet-generated fallback badge (offline, deterministic)"
 	@echo "  make pngs      - rasterize badges/*.svg -> badges/*.png at 1024x1024 (resvg; needs 'npm ci' in $(IMG)/)"
 	@echo "  make og-cards  - compose + rasterize 1200x630 Open Graph cards -> badges/*.og.png (needs 'npm ci' in $(IMG)/)"
 	@echo "  make pages     - generate the display/share page (*.html) + embed variant (*.embed.html) per badge"
@@ -31,6 +32,10 @@ help:
 
 badges:
 	$(PY) $(GEN)/build.py
+	$(PY) $(GEN)/placeholder.py
+
+placeholder:
+	$(PY) $(GEN)/placeholder.py
 
 pngs:
 	cd $(IMG) && node --experimental-strip-types rasterize.ts
