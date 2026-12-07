@@ -17,7 +17,7 @@
     "jsonld-signatures": "^11.6.0"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6"
+    "@types/node": "^26.6.11"
   },
   "engines": {
     "node": "26.x"
