@@ -467,7 +467,12 @@ function renderBadges(root, view) {
     return;
   }
   if (!view.badges.length) {
-    status.textContent = `No known Andamio badges found for "${view.alias}".`;
+    const how = el("a", null, "How a course gets its badges");
+    how.href = "https://github.com/Andamio-Platform/credential-badges#get-your-courses-badges";
+    status.replaceChildren(
+      `No known Andamio badges found for "${view.alias}". ` +
+      "A credential from a course that is not registered yet does not show here. ",
+      how);
     status.classList.remove("error");
     list.hidden = true;
     return;

@@ -119,6 +119,21 @@ Some things you can build on today, and where it's headed:
 
 If you build something with these, or want a surface that does not exist yet, open an issue. We want this to be a thing people pick up and run with.
 
+## Get your course's badges
+
+A course's badges show on the holder viewer and on their badge pages once Andamio adds the course to the registry. Andamio does this by hand for now.
+
+**Check whether your course is registered.** A badge id is `<course_id>.<slt_hash>`. This lists a course's registered badges:
+
+```
+curl -s https://credentials.andamio.io/badges/_registry.json \
+  | jq 'to_entries[] | select(.key | startswith("<course_id>.")) | {id: .key, module: .value.module_title, signed: .value.signed}'
+```
+
+No output means the course is not registered.
+
+**Ask for it.** Open an issue in this repository with your course id. Andamio registers, signs and deploys the course's badges within 2 working days.
+
 ---
 
 ## Contributing
