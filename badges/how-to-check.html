@@ -37,12 +37,11 @@ code{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;ov
 <p class="lead">You can confirm this badge is genuine <strong>without trusting
    Andamio</strong> — the proof lives on the Cardano blockchain, and the badge
    is a portable copy you can verify independently.</p>
-<p class="note"><strong>Status.</strong> Today most Andamio badges prove
-   themselves by their <strong>on-chain anchor</strong> (plus the Proof-Ring
-   encoding on the badge face); a cryptographic signature over the portable copy
-   is present on <strong>signed</strong> badges and is rolling out to the rest.
-   Where a signature isn't present yet, the chain still backs the badge — the
-   on-chain check below (step 3) needs no signature at all.</p>
+<p class="note"><strong>Status.</strong> Every Andamio badge carries two
+   proofs: its <strong>on-chain anchor</strong> (plus the Proof-Ring encoding on
+   the badge face) and a cryptographic <strong>signature</strong> over the
+   portable copy. The on-chain check below (step 3) needs no signature at all,
+   so you can confirm a badge without a signature verifier.</p>
 
 <h2>Who stands behind it</h2>
 <p>Four parties produce an Andamio credential, each carrying a different part of

@@ -10,6 +10,7 @@ the wording gate.
 No third-party test framework — runnable directly:
     python3 generator/tests/test_explainers.py
 """
+import json
 import os
 import re
 import subprocess
@@ -92,27 +93,56 @@ def test_hash_and_anchor_level_no_reveal_link():
     print("  ✅ hash-and-anchor disclosure; reveal path noted, not linked")
 
 
-def test_check_page_does_not_overclaim_signature():
-    """Only the flagship badge is signed today (CONCEPTS: Flagship Badge); the
-    check page — linked from every badge, mostly presentation-only — must NOT
-    imply every badge carries a checkable signature. It must carry the v1.1
-    signing-status caveat and say the on-chain anchor backs an unsigned badge."""
+def _registry_signing():
+    """(signed, total) in the published registry the explainers describe."""
+    with open(os.path.join(BADGES, "_registry.json"), encoding="utf-8") as f:
+        reg = json.load(f)
+    return sum(1 for v in reg.values() if v.get("signed")), len(reg)
+
+
+# Phrases that say some badges are not signed yet (credential-badges#158).
+_UNSIGNED_CLAIMS = ("rolling out", "presentation-only for now",
+                    "most andamio badges", "most badges")
+
+
+def test_signing_claims_match_the_registry():
+    """The check page and the holder legend state the signing status the
+    registry holds, so the copy cannot drift in either direction
+    (credential-badges#158). With every badge signed, neither page may say
+    signing is rolling out; with any badge unsigned, the check page must say
+    what to do when a badge is not signed."""
+    import holder
+    signed, total = _registry_signing()
+    pages = {"how-to-check": explainers._check_page(), "holder": holder._shell()}
+    if total and signed == total:
+        for name, html in pages.items():
+            low = html.lower()
+            hits = [p for p in _UNSIGNED_CLAIMS if p in low]
+            assert not hits, f"{name} says some badges are unsigned ({hits}), but all {total} are signed"
+        assert "every andamio badge carries two" in pages["how-to-check"].lower(), \
+            "the status note must say every badge carries an anchor and a signature"
+    else:
+        for name, html in pages.items():
+            assert "every andamio badge carries two" not in html.lower(), \
+                f"{name} says every badge is signed, but {total - signed} of {total} are not"
+        assert "isn't signed yet" in pages["how-to-check"], \
+            f"{total - signed} of {total} badges are unsigned: the check page must say what to do"
+    print(f"  ✅ signing copy matches the registry ({signed}/{total} signed)")
+
+
+def test_check_page_scopes_the_signature_step():
+    """The signature step names its own scope, inside the step
+    (credential-badges#106), and says the chain needs no signature."""
     html = explainers._check_page()
-    assert "<strong>Status.</strong>" in html, "missing the signing-status caveat"
-    assert "on signed" in html.lower() or "signed</strong> badges" in html, \
-        "signature step must be scoped to signed badges"
-    assert "the chain still backs" in html, "must say the chain backs an unsigned badge"
-    # The qualifier must sit inside the step it bounds (credential-badges#106):
-    # the Status note above is a different paragraph, and satisfied the check on
-    # its own when step 2's "(on a signed badge)" was deleted.
+    assert "<strong>Status.</strong>" in html, "missing the status note"
+    assert "needs no signature" in html, "must say the on-chain check needs no signature"
     step = next((li for li in _list_items(html) if "check the signature" in li), None)
     assert step is not None, "signature step missing"
     assert re.search(r"on\s+a\s+signed\s+badge", step), \
         "signature step must be scoped to signed badges within the step itself"
     assert "isn't signed yet" in step, \
         "signature step must say what to do when a badge is not signed"
-    print("  ✅ check page is signing-status honest (no universal-signature overclaim)")
-
+    print("  ✅ signature step scoped within the step")
 
 def test_back_cross_links_resolve():
     """Each explainer links to the other via a relative URL that resolves from
