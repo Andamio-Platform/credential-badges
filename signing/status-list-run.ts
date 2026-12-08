@@ -4,6 +4,7 @@
 // are testable hermetically (status-list-run.test.ts, no npm install). Node
 // built-ins only, like status-list.ts.
 
+import { promises as fs } from "node:fs";
 import path from "node:path";
 
 import { type KeyEntry, verificationMethodId } from "../keys/registry.ts";
@@ -179,4 +180,40 @@ export function assertResignKey(artifact: any, key: KeyEntry): void {
       `the artifact was signed by ${proof?.verificationMethod}, but KMS_KEY_VERSION_NAME is ${expected} — set it to that key's version to run resign-check`,
     );
   }
+}
+
+/** Places a signed status list so that the served file never exists without
+ *  its run transcript. `produce` signs and returns the file body; `transcribe`
+ *  records the run (the body on success, `undefined` on failure) or returns
+ *  `undefined` when there is nothing to record. The body is staged next to
+ *  `outFile` and renamed into place only after the transcript is written; on
+ *  any failure the staged file is removed and `outFile` is left as it was. */
+export async function placeSignedList(
+  outFile: string,
+  produce: () => Promise<string>,
+  transcribe: (body: string | undefined) => Promise<void> | undefined,
+): Promise<string> {
+  const tmp = `${outFile}.tmp-${process.pid}`;
+  let body: string;
+  try {
+    body = await produce();
+    await fs.writeFile(tmp, body);
+  } catch (e) {
+    await fs.rm(tmp, { force: true });
+    // The run already failed: report a transcript failure without replacing
+    // the signing error that is propagating.
+    await transcribe(undefined)?.catch((te) =>
+      console.error(`TRANSCRIPT NOT WRITTEN: ${(te as Error).message}`));
+    throw e;
+  }
+  // A run that signed must be transcribed before its artifact is placed.
+  await transcribe(body)?.catch(async (e) => {
+    await fs.rm(tmp, { force: true });
+    throw e;
+  });
+  await fs.rename(tmp, outFile).catch(async (e) => {
+    await fs.rm(tmp, { force: true });
+    throw new Error(`artifact not placed at ${outFile} (its transcript says OK; discard that transcript): ${(e as Error).message}`);
+  });
+  return body;
 }

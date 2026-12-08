@@ -1,10 +1,12 @@
 // Hermetic checks for the status-list signing run: argument parsing, the output
-// path guard, the published-key check, transcript naming, and encodedList
-// byte reuse, and the KMS key pin. Node builtins only (status-list-run.ts is dependency-free), so the
+// path guard, the published-key check, transcript naming, encodedList byte
+// reuse, the KMS key pin, and placing the artifact only after its transcript. Node builtins only (status-list-run.ts is dependency-free), so the
 // signing-hardening CI job runs it with no npm install. No KMS, no network.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
@@ -12,6 +14,7 @@ import path from "node:path";
 import {
   assertKeyPublished,
   parseSignStatusListArgs,
+  placeSignedList,
   refuseStatusOutPath,
   assertResignKey,
   renderRunTranscript,
@@ -178,3 +181,56 @@ test("resign key check: the configured key must be the one that signed the artif
   assertResignKey({ proof: [{ verificationMethod: `did:web:credentials.andamio.io#key-2026-12` }] }, k12);
   assert.throws(() => assertResignKey({}, k12), /undefined/);
 });
+
+test("placeSignedList: places the list only after its transcript is written", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "place-"));
+  const out = join(dir, "list.json");
+  const seen: (string | undefined)[] = [];
+  await placeSignedList(out, async () => "signed\n", async (body) => {
+    seen.push(body);
+    assert.deepEqual(readdirSync(dir).filter((f) => f === "list.json"), [], "placed before transcript");
+  });
+  assert.deepEqual(seen, ["signed\n"]);
+  assert.equal(readFileSync(out, "utf8"), "signed\n");
+  assert.deepEqual(readdirSync(dir), ["list.json"]);
+});
+
+test("placeSignedList: a failed transcript leaves the old list and no staged file", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "place-"));
+  const out = join(dir, "list.json");
+  writeFileSync(out, "old\n");
+  await assert.rejects(
+    placeSignedList(out, async () => "new\n", () => Promise.reject(new Error("EEXIST transcript"))),
+    /EEXIST transcript/,
+  );
+  assert.equal(readFileSync(out, "utf8"), "old\n");
+  assert.deepEqual(readdirSync(dir), ["list.json"]);
+});
+
+test("placeSignedList: a failed signing transcribes FAILED and keeps the signing error", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "place-"));
+  const out = join(dir, "list.json");
+  const seen: (string | undefined)[] = [];
+  await assert.rejects(
+    placeSignedList(out, () => Promise.reject(new Error("kms down")), async (body) => {
+      seen.push(body);
+      throw new Error("transcript also failed");
+    }),
+    /kms down/,
+  );
+  assert.deepEqual(seen, [undefined]);
+  assert.deepEqual(readdirSync(dir), []);
+});
+
+test("placeSignedList: a failed rename removes the staged file and says the transcript is void", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "place-"));
+  const out = join(dir, "list.json");
+  mkdirSync(out);
+  writeFileSync(join(out, "blocker"), "");
+  await assert.rejects(
+    placeSignedList(out, async () => "new\n", async () => {}),
+    /artifact not placed .*discard that transcript/,
+  );
+  assert.deepEqual(readdirSync(dir), ["list.json"]);
+});
+
