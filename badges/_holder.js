@@ -301,7 +301,9 @@ export async function readSuspension(holderState, registry, doFetch) {
   const bitsByUrl = new Map();
   await Promise.all([...urls].map(async (url) => {
     try {
-      const r = await doFetch(url, { cache: "no-store" });
+      // _registry.json names each list by its absolute URL; the read goes to the
+      // same origin as the page, by pathname.
+      const r = await doFetch(new URL(url).pathname, { cache: "no-store" });
       if (!r.ok) return;
       const doc = await r.json();
       bitsByUrl.set(url, await decodeStatusList(doc?.credentialSubject?.encodedList));

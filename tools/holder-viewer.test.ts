@@ -475,6 +475,28 @@ test("each signed badge is judged by its OWN list and index, not a shared consta
 
 });
 
+test("a status list is fetched by its pathname, so the read stays same-origin though _registry.json names it absolutely", async () => {
+  const requested: string[] = [];
+  const registry = {
+    [STEM]: { course_title: "A", module_title: "A", signed: true, statusListCredential: STATUS_2026_07, statusListIndex: 0 },
+  };
+  await loadHolderView({
+    stem: STEM, alias: "james", origin: "https://credentials.andamio.io",
+    fetchImpl: async (url: string) => {
+      requested.push(url);
+      if (url.includes("/courses/completed")) return res(COMPLETED);
+      if (url.includes("/holder-api/")) return res(holderState([STEM]));
+      if (url.includes("/_registry.json")) return res(registry);
+      if (url.includes("key-epoch-2026-07")) return res({ credentialSubject: { encodedList: REAL_ENCODED } });
+      throw new Error(`unexpected fetch ${url}`);
+    },
+  });
+  assert.deepEqual(
+    requested.filter((u) => u.includes("key-epoch-2026-07")),
+    ["/status/key-epoch-2026-07.json"],
+  );
+});
+
 test("a signed badge whose list is suspended at its own index is SUSPENDED; the other list's badge is not", async () => {
   const suspended08 = await listWithBitSet(1);
   const registry = {

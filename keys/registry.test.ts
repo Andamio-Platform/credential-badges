@@ -41,24 +41,32 @@ function registryOf(...entries: Record<string, unknown>[]): unknown {
   return { keys: entries };
 }
 
-test("committed registry holds exactly the existing key, with the pinned values", () => {
+test("committed registry holds the two keys in chronological order, with the pinned values", () => {
   const keys = loadKeyRegistry();
-  assert.equal(keys.length, 1);
+  assert.deepEqual(keys.map((k) => k.fragment), ["key-2026-07", "key-2026-12"]);
   assert.deepEqual(keys[0], {
     kmsKeyVersionName: KMS_NAME,
     fragment: "key-2026-07",
     statusListFile: "status/key-epoch-2026-07.json",
     statusListBit: 0,
-    publicKeyMultibase: keys[0].publicKeyMultibase,
+    publicKeyMultibase: "z6Mkhnh1woBUSSQHjknh8jvjKax5hNAEZ37LEfWfnC2FYjt7",
+  });
+  assert.deepEqual(keys[1], {
+    kmsKeyVersionName: "projects/andamio-credentials/locations/europe-west4/keyRings/credential-badges-issuer-eu/cryptoKeys/vc-sign-ed25519-eu/cryptoKeyVersions/1",
+    fragment: "key-2026-12",
+    statusListFile: "status/key-epoch-2026-12.json",
+    statusListBit: 0,
+    publicKeyMultibase: "z6MkwVZi8ffxScv21qvgyeQeXdJcvVQz2f8SBN5tnEn6SHiX",
   });
 });
 
-test("committed registry's public key is the one .well-known/did.json publishes for its fragment", () => {
+test("every registry key's public key is the one .well-known/did.json publishes for its fragment", () => {
   const did = JSON.parse(readFileSync(path.join(REPO, ".well-known", "did.json"), "utf8"));
-  const [key] = loadKeyRegistry();
-  const vm = did.verificationMethod.find((m: any) => m.id === `did:web:credentials.andamio.io#${key.fragment}`);
-  assert.ok(vm, "did.json publishes the registry fragment");
-  assert.equal(vm.publicKeyMultibase, key.publicKeyMultibase);
+  for (const key of loadKeyRegistry()) {
+    const vm = did.verificationMethod.find((m: any) => m.id === `did:web:credentials.andamio.io#${key.fragment}`);
+    assert.ok(vm, `did.json publishes the registry fragment ${key.fragment}`);
+    assert.equal(vm.publicKeyMultibase, key.publicKeyMultibase);
+  }
 });
 
 test("committed registry's status-list file exists under status/", () => {

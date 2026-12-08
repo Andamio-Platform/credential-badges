@@ -13,27 +13,28 @@ No `npm install`, no `node_modules`, no lockfile, no supply-chain surface.
 ## `gen-did-json.ts` — regenerate `.well-known/did.json`
 
 The DID document served at `did:web:credentials.andamio.io` is a **deterministic
-projection of the KMS signing key**. This tool is
+projection of `keys/registry.json`**: one `verificationMethod` and one
+`assertionMethod` entry per registry key, in registry order. This tool is
 the source-of-truth generator; the committed `.well-known/did.json` is its
-output. **Never hand-edit the key in the committed file — regenerate it here.**
+output. **Never hand-edit the committed file — regenerate it here.**
 
-Pipeline: `SPKI DER (PEM) → raw 32-byte Ed25519 key → 0xed01 multicodec →
-base58btc → publicKeyMultibase → did.json`. Pure and deterministic (no
-timestamps): the same key in produces byte-identical JSON out.
+Pipeline per key: `SPKI DER (PEM) → raw 32-byte Ed25519 key → 0xed01 multicodec →
+base58btc → publicKeyMultibase`, with the multibase taken from the registry.
+Pure and deterministic (no timestamps): the same registry in produces
+byte-identical JSON out.
 
 ```sh
-# Regenerate from the live KMS key (needs an authed gcloud):
-gcloud kms keys versions get-public-key <version> \
-  --location <location> --keyring <keyring> \
-  --key <key> --project <project> \
-  | node --experimental-strip-types tools/gen-did-json.ts > .well-known/did.json
+# Regenerate from the committed registry (no gcloud, no KMS):
+node --experimental-strip-types tools/gen-did-json.ts > .well-known/did.json
 
-# ...or let the tool shell out to gcloud for the key it pins:
-node --experimental-strip-types tools/gen-did-json.ts --from-kms > .well-known/did.json
-
-# ...or offline, from a PEM file:
-cat key.pem | node --experimental-strip-types tools/gen-did-json.ts
+# ...or also cross-check the ACTIVE key (KMS_KEY_VERSION_NAME) against live KMS.
+# Needs an authed gcloud; refuses if KMS publishes a key the registry does not commit.
+KMS_KEY_VERSION_NAME=<full CryptoKeyVersion name> \
+  node --experimental-strip-types tools/gen-did-json.ts --from-kms > .well-known/did.json
 ```
+
+Only the active key is ever read from KMS. A retired key's public key is
+committed data in the registry.
 
 ## `bake-signed-vc.ts` — bake / extract a signed VC in a badge SVG
 
@@ -95,10 +96,11 @@ cd tools && npm test        # == node --experimental-strip-types --test *.test.t
   verification break at caching verifiers. Includes a guard-bites self-test.
   Deliberately excludes `/status/*` (kill-switch mutability). Hermetic.
 - **`did-pin.test.ts`** — the **key-pin invariant**: the committed
-  `.well-known/did.json` must decode to the raw bytes of the KMS signing
-  key. A wrong or rotated committed key is a **red test**, not a silent
-  verification break. Decode-only by default; set `KMS_LIVE_PIN=1` (with an
-  authed gcloud) to additionally re-fetch and compare against live KMS.
+  `.well-known/did.json` must decode, for every published fragment, to that
+  fragment's pinned raw key, and list the registry's keys in order. A wrong or
+  rotated committed key is a **red test**, not a silent verification break.
+  Decode-only by default; set `KMS_LIVE_PIN=1` (with an authed gcloud and
+  `KMS_KEY_VERSION_NAME`) to additionally re-fetch the active key from live KMS.
 - **`bake-signed-vc.test.ts`** — the **baked-badge invariant**: the committed
   badge SVG for the signed subject credential must embed
   `signing/signed-credential.json` byte-for-byte (proof block and

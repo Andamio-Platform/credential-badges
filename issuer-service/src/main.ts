@@ -32,23 +32,20 @@ const REPO_ROOT = path.join(HERE, "..", "..");
 async function main(): Promise<void> {
   const config = loadConfig();
   // loadConfig resolved the key through the registry (unknown names refuse to boot).
-  const key: KeyEntry = config.key!;
+  const key: KeyEntry = config.key;
   const statusListCredential = JSON.parse(readFileSync(path.join(REPO_ROOT, key.statusListFile), "utf8"));
   const cache = new LayeredArtifactCache(new MemoryArtifactStore(), null);
 
   let deps: AppDeps;
   if (config.signerMode === "kms") {
     const signer = new KmsSigner({
-      keyVersionName: config.kmsKeyVersionName!,
+      keyVersionName: config.kmsKeyVersionName,
       verificationMethodId: verificationMethodId(key),
     });
     // FAIL-CLOSED BOOT GATE: refuses to open the listener on any drift.
     const { didDocument, didSource } = await runStartupDriftCheck({
       key,
       getOwnPublicKeyMultibase: () => signer.getPublicKeyMultibase(),
-      // The same committed bytes the post-sign status check serves against —
-      // the drift check proves the LIVE list equals them and that the active
-      // key's own bit is fresh.
     });
     console.error(
       `startup drift check PASSED (did.json source: ${didSource}; key ${verificationMethodId(key)})`,

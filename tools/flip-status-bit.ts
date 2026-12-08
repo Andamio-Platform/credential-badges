@@ -59,9 +59,6 @@ const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 export const STATUS_HOST = "https://credentials.andamio.io";
 
-/** Positions 0..63 are the key-version region; 64+ is reserved
- *  zero forever. The kill-switch only ever operates inside the region. */
-
 export const FLIP_PURPOSES = ["compromised-key", "restore"] as const;
 export type FlipPurpose = (typeof FLIP_PURPOSES)[number];
 

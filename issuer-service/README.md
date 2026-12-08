@@ -118,8 +118,9 @@ npm ci
 npm test                 # hermetic: fixtures + ephemeral signer
 npm run start:ephemeral  # serves :8080; signs with a throwaway key,
                          # did:example issuer — loudly NOT production;
-                         # KMS_KEY_VERSION_NAME (set by the script) must be
-                         # in keys/registry.json, as in production
+                         # KMS_KEY_VERSION_NAME is set by the script from the
+                         # first keys/registry.json entry (the name must be a
+                         # registry entry, as in production)
 curl -s localhost:8080/healthz
 curl -s localhost:8080/credentials/mainnet/ae192632aabe00ed2042eaef596bc15f3887fa32e75e8f9b8fa516df/e9b5343186f83ed804a9fd87293a7378e3b237743b76d56da73b111d855631db/james | head -50
 ```
@@ -132,7 +133,7 @@ Docker (build context = repo root):
 ```
 docker build -f issuer-service/Dockerfile -t credential-badges-issuer .
 docker run --rm -p 8080:8080 -e SIGNER_MODE=ephemeral \
-  -e KMS_KEY_VERSION_NAME=projects/andamio-credentials/locations/us-central1/keyRings/credential-badges-issuer/cryptoKeys/vc-sign-ed25519/cryptoKeyVersions/1 \
+  -e KMS_KEY_VERSION_NAME="$(jq -r '.keys[0].kmsKeyVersionName' keys/registry.json)" \
   credential-badges-issuer
 ```
 

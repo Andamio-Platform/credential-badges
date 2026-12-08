@@ -24,7 +24,7 @@ verification for every badge already issued.
 |---|---|---|---|
 | `/context/v1.jsonld` | `context/v1.jsonld` | **no** — frozen, sha256-pinned | The current signing context. Every signed credential references it. New terms ship as `v2`, never as an edit |
 | `/context/v0.jsonld` | `context/v0.jsonld` | **no** — frozen forever | Retired context. Mutated in place once (2026-07-21); that incident is why v1 exists. Serves 200 forever; nothing signs against it |
-| `/.well-known/did.json` | `.well-known/did.json` | yes — on key rotation | The `did:web:credentials.andamio.io` document. Publishes the issuer signing key (`#key-2026-07`) |
+| `/.well-known/did.json` | `.well-known/did.json` | yes — on key rotation | The `did:web:credentials.andamio.io` document. Publishes the issuer signing keys (`#key-2026-07`, `#key-2026-12`) |
 | `/did.json` | same file | yes | Bare-domain alias. Some resolvers fetch here instead of `/.well-known/`; the 1EdTech validator is one |
 | `/issuer` | `issuer/profile.jsonld` | yes | Hosted OB 3.0 issuer Profile, typed `["Profile","AttestationHost"]`. Extensionless, served as `application/ld+json` |
 | `/status/key-epoch-2026-07.json` | `status/` | yes — **this is the kill switch** | Signed `BitstringStatusList`. One bit per signing-key version. Flipping a bit suspends every credential signed under that key — see the key-compromise runbook in the private `andamio-ops` repo |

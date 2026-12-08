@@ -19,7 +19,8 @@ export const ISSUER_DID = "did:web:credentials.andamio.io";
 export const STATUS_LIST_ORIGIN = "https://credentials.andamio.io";
 
 // Bits 0..63 of a status list are the key-version region. Higher positions are
-// reserved zero forever, so a key owns a bit in this region or none at all.
+// reserved zero forever, so a key owns a bit in this region or none at all. The
+// key-compromise kill-switch (tools/flip-status-bit.ts) only operates inside it.
 export const KEY_VERSION_REGION_END = 64;
 
 const KMS_VERSION_NAME_RE =

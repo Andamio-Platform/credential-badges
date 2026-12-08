@@ -74,7 +74,7 @@ claim-tx slot (#18), and the comprehension gate ran and closed (#19–#21).
 ## ✅ Phase 1 — Crypto + CI foundation (Units 1–2): closed 2026-07-23
 
 - [x] Cloud KMS Ed25519 signing key
-- [x] `tools/gen-did-json.ts` — emits `/.well-known/did.json` from the KMS pubkey; `tools/did-pin.test.ts` holds the key-pin invariant
+- [x] `tools/gen-did-json.ts` — emits `/.well-known/did.json` from `keys/registry.json` (`--from-kms` cross-checks the active key against KMS); `tools/did-pin.test.ts` holds the key-pin invariant
 - [x] Allowlist + MIME plumbing for `/.well-known/did.json` and `/status/*` (plus the `/did.json` bare-domain alias, #57)
 - [x] `/issuer` Profile typed `["Profile", "AttestationHost"]`
 - [x] CODEOWNERS on the trust-critical paths

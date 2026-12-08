@@ -32,7 +32,7 @@ jobs:
           node-version: "24"
       - name: did.json regenerator + key-pin invariant (self-consistency guard)
         # Hermetic self-consistency check: the committed did.json must decode to
-        # the pinned key constant. Catches a bad edit to did.json — NOT a live
+        # the pinned key constants, one per fragment. Catches a bad edit to did.json — NOT a live
         # KMS rotation (the live-KMS re-fetch is env-gated on KMS_LIVE_PIN and
         # skips here). No install — tools/ is dependency-free.
         run: node --experimental-strip-types --test tools/*.test.ts

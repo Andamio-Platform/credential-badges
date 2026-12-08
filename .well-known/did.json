@@ -10,9 +10,16 @@
       "type": "Multikey",
       "controller": "did:web:credentials.andamio.io",
       "publicKeyMultibase": "z6Mkhnh1woBUSSQHjknh8jvjKax5hNAEZ37LEfWfnC2FYjt7"
+    },
+    {
+      "id": "did:web:credentials.andamio.io#key-2026-12",
+      "type": "Multikey",
+      "controller": "did:web:credentials.andamio.io",
+      "publicKeyMultibase": "z6MkwVZi8ffxScv21qvgyeQeXdJcvVQz2f8SBN5tnEn6SHiX"
     }
   ],
   "assertionMethod": [
-    "did:web:credentials.andamio.io#key-2026-07"
+    "did:web:credentials.andamio.io#key-2026-07",
+    "did:web:credentials.andamio.io#key-2026-12"
   ]
 }

@@ -33,11 +33,12 @@ export interface Config {
    * Full KMS CryptoKeyVersion resource name, e.g.
    * projects/<p>/locations/<region>/keyRings/<keyring>/cryptoKeys/<key>/cryptoKeyVersions/<n>
    *
-   * REQUIRED in kms mode, deliberately with NO default.
+   * REQUIRED in every mode, deliberately with NO default. It must be an entry in
+   * keys/registry.json, or loadConfig refuses.
    */
-  kmsKeyVersionName: string | null;
-  /** The registry entry for kmsKeyVersionName (kms mode only). */
-  key: KeyEntry | null;
+  kmsKeyVersionName: string;
+  /** The keys/registry.json entry for kmsKeyVersionName, in every mode. */
+  key: KeyEntry;
 }
 
 export function loadConfig(
