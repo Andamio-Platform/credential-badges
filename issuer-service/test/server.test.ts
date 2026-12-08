@@ -131,7 +131,7 @@ test("happy path: serves a signed OB3 VC that round-trips through the loopback v
       didDocument: h.ephemeral.didDocument,
       overrides: h.ephemeral.overrides,
     });
-    await verifyWith(vc, loader, makeCheckStatus(STATUS_LIST, statusListUrl(KEY)));
+    await verifyWith(vc, loader, makeCheckStatus(STATUS_LIST, statusListUrl(KEY), KEY.statusListBit));
   } finally {
     await h.close();
   }

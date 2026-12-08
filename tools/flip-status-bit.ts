@@ -228,6 +228,8 @@ export function nextSuspendedState(
 export function renderNextSteps(result: FlipResult): string {
   const suspended = JSON.stringify(nextSuspendedState(result));
   const state = result.after === 1 ? "1 (SUSPENDED)" : "0 (fresh)";
+  const covered = loadKeyRegistry().find((k) => k.statusListFile === `status/${result.keyEpoch}.json`);
+  const fragment = covered?.fragment ?? "<fragment>";
   return `\
 FLIP PREPARED — NOTHING IS SIGNED AND NOTHING IS LIVE YET.
 
@@ -248,13 +250,13 @@ is the full runbook — cache windows, cross-verifier reads, DID-doc response):
   2. Re-sign through the hardened path (context-cache clear -> live anchor
      gate -> live-DID key pin -> exactly ONE KMS call -> atomic write). This
      tool did NOT sign; only this path may:
-       cd signing && npm run sign:status
+       cd signing && npm run sign:status -- --list ${fragment} --signer kms
 
-  3. Update the committed-file sha pin (the stale-proof guard in
+  3. Update that list's committed-file sha pin (the stale-proof guard in
      signing/status-list.test.ts — its comment documents this exact
      procedure: "UPDATE THIS PIN ON EVERY LEGITIMATE RE-SIGN"):
        shasum -a 256 status/${result.keyEpoch}.json
-       -> paste into COMMITTED_STATUS_FILE_SHA256
+       -> paste into COMMITTED_STATUS_FILE_SHA256["${fragment}"]
 
   4. Prove coherence locally, then ship via reviewed PR + tag deploy
      (CODEOWNERS gates /status/** and this tool; only a v* tag deploys):

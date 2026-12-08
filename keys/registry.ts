@@ -28,6 +28,7 @@ const KMS_VERSION_NAME_RE =
 const FRAGMENT_RE = /^[A-Za-z0-9._-]+$/;
 const STATUS_FILE_RE = /^status\/[A-Za-z0-9._-]+\.json$/;
 const MULTIBASE_BASE58BTC_RE = /^z[1-9A-HJ-NP-Za-km-z]+$/;
+const EPOCH_START_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 
 export interface KeyEntry {
   /** Full CryptoKeyVersion resource name (the KMS_KEY_VERSION_NAME value). */
@@ -38,6 +39,10 @@ export interface KeyEntry {
   statusListFile: string;
   /** Bit position this key owns in its status list. */
   statusListBit: number;
+  /** The key's epoch start (ISO instant, UTC). Dates the validFrom of the list
+   *  this key COVERS and the proof of anything this key SIGNS. A stated
+   *  constant, never a wall-clock reading, so re-signs are byte-stable. */
+  epochStart: string;
   /** Committed public key, multibase base58btc (same value as did.json). */
   publicKeyMultibase: string;
 }
@@ -68,7 +73,7 @@ export function parseKeyRegistry(doc: unknown): KeyEntry[] {
   return list.map((raw: any, i: number): KeyEntry => {
     const where = `keys[${i}]:`;
     if (typeof raw !== "object" || raw === null) fail(`${where} must be an object`);
-    for (const field of ["kmsKeyVersionName", "fragment", "statusListFile", "statusListBit", "publicKeyMultibase"]) {
+    for (const field of ["kmsKeyVersionName", "fragment", "statusListFile", "statusListBit", "epochStart", "publicKeyMultibase"]) {
       if (!(field in raw)) fail(`${where} missing field ${field}`);
     }
     const entry: KeyEntry = {
@@ -76,8 +81,12 @@ export function parseKeyRegistry(doc: unknown): KeyEntry[] {
       fragment: requireString(raw, "fragment", where, FRAGMENT_RE, "a URL-safe fragment"),
       statusListFile: requireString(raw, "statusListFile", where, STATUS_FILE_RE, "a path under status/ ending in .json"),
       statusListBit: raw.statusListBit,
+      epochStart: requireString(raw, "epochStart", where, EPOCH_START_RE, "an ISO-8601 UTC instant (YYYY-MM-DDTHH:MM:SSZ)"),
       publicKeyMultibase: requireString(raw, "publicKeyMultibase", where, MULTIBASE_BASE58BTC_RE, "multibase base58btc (z-prefixed)"),
     };
+    if (Number.isNaN(Date.parse(entry.epochStart)) || new Date(entry.epochStart).toISOString().slice(0, 19) + "Z" !== entry.epochStart) {
+      fail(`${where} epochStart is not a real instant: ${entry.epochStart}`);
+    }
     const bit = entry.statusListBit;
     if (!Number.isInteger(bit) || bit < 0 || bit >= KEY_VERSION_REGION_END) {
       fail(`${where} statusListBit must be an integer in [0, ${KEY_VERSION_REGION_END}) (the key-version region), got ${JSON.stringify(bit)}`);

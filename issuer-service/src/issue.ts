@@ -46,7 +46,11 @@ export async function issueWith(
  *  credential is injected (the committed repo status/ file in production —
  *  the same bytes the static host serves; a fixture in tests). Ported from
  *  spike/signer-spike/check-status.ts. */
-export function makeCheckStatus(statusListCredential: any, expectedStatusListUrl: string) {
+export function makeCheckStatus(
+  statusListCredential: any,
+  expectedStatusListUrl: string,
+  expectedStatusListIndex: number,
+) {
   return async function checkStatus({ credential }: { credential: any }) {
     const status = credential.credentialStatus;
     if (!status) return { verified: true };
@@ -70,6 +74,11 @@ export function makeCheckStatus(statusListCredential: any, expectedStatusListUrl
       if (!Number.isInteger(index)) {
         throw new Error(
           `statusListIndex is not an integer: ${JSON.stringify(status.statusListIndex)}`,
+        );
+      }
+      if (index !== expectedStatusListIndex) {
+        throw new Error(
+          `statusListIndex ${index} is not the signing key's registry bit ${expectedStatusListIndex}`,
         );
       }
       if (statusBitAt(bits, index) === 1) {

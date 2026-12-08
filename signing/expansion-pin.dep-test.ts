@@ -33,21 +33,43 @@ import { fileURLToPath } from "node:url";
 import jsonld from "jsonld";
 
 import { makeDocumentLoader, ANDAMIO_CONTEXT_URL } from "./document-loader.ts";
+import { loadKeyRegistry } from "../keys/registry.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.join(HERE, "..");
 const REPO_CONTEXT_FILE = path.join(REPO, "context", "v1.jsonld");
+
+// One canonical-dataset pin per served status list, keyed by its statusListFile
+// (keys/registry.json). "PENDING-REAL-SIGN" marks a list whose signed artifact is
+// not produced yet: red until the real sign run, then the pin is set from the
+// committed file in the same commit. A list's pin changes on every re-sign,
+// since proof.created and proofValue are inside the canonical dataset.
+const STATUS_LIST_CANONICAL_SHA256: Readonly<Record<string, string>> = {
+  "status/key-epoch-2026-07.json": "PENDING-REAL-SIGN",
+  "status/key-epoch-2026-12.json": "PENDING-REAL-SIGN",
+};
 
 const SIGNED_ARTIFACTS: Record<string, { file: string; canonicalSha256: string }> = {
   "signed-credential.json": {
     file: path.join(HERE, "signed-credential.json"),
     canonicalSha256: "181d2f4e0b93675fa173e551c2f6d9ac6f680674d86e209f26df5bbcfe67535a",
   },
-  "status/key-epoch-2026-07.json": {
-    file: path.join(REPO, "status", "key-epoch-2026-07.json"),
-    canonicalSha256: "e6d38e020632a178cfa43039cee46f0bac1117d70255d028d4249f1d8b7a40bb",
-  },
 };
+
+const REGISTRY_LISTS = loadKeyRegistry().map((k) => k.statusListFile);
+for (const statusListFile of REGISTRY_LISTS) {
+  SIGNED_ARTIFACTS[statusListFile] = {
+    file: path.join(REPO, statusListFile),
+    canonicalSha256: STATUS_LIST_CANONICAL_SHA256[statusListFile] ?? "NO-PIN",
+  };
+}
+
+test("status lists: every registry list has a canonical pin and every pin is a registry list", () => {
+  assert.deepEqual(
+    { unpinned: REGISTRY_LISTS.filter((f) => !(f in STATUS_LIST_CANONICAL_SHA256)), orphaned: Object.keys(STATUS_LIST_CANONICAL_SHA256).filter((f) => !REGISTRY_LISTS.includes(f)) },
+    { unpinned: [], orphaned: [] },
+  );
+});
 
 async function canonicalDatasetSha256(file: string): Promise<string> {
   const doc = JSON.parse(readFileSync(file, "utf8"));

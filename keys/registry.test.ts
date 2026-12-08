@@ -2,7 +2,7 @@
 // content. Hermetic: no network, no KMS. Runs in the signing-hardening CI job.
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -32,6 +32,7 @@ function entry(overrides: Partial<Record<keyof KeyEntry, unknown>> = {}): Record
     fragment: "key-2026-07",
     statusListFile: "status/key-epoch-2026-07.json",
     statusListBit: 0,
+    epochStart: "2026-07-01T00:00:00Z",
     publicKeyMultibase: "z6Mkhnh1woBUSSQHjknh8jvjKax5hNAEZ37LEfWfnC2FYjt7",
     ...overrides,
   };
@@ -49,6 +50,7 @@ test("committed registry holds the two keys in chronological order, with the pin
     fragment: "key-2026-07",
     statusListFile: "status/key-epoch-2026-07.json",
     statusListBit: 0,
+    epochStart: "2026-07-01T00:00:00Z",
     publicKeyMultibase: "z6Mkhnh1woBUSSQHjknh8jvjKax5hNAEZ37LEfWfnC2FYjt7",
   });
   assert.deepEqual(keys[1], {
@@ -56,6 +58,7 @@ test("committed registry holds the two keys in chronological order, with the pin
     fragment: "key-2026-12",
     statusListFile: "status/key-epoch-2026-12.json",
     statusListBit: 0,
+    epochStart: "2026-12-01T00:00:00Z",
     publicKeyMultibase: "z6MkwVZi8ffxScv21qvgyeQeXdJcvVQz2f8SBN5tnEn6SHiX",
   });
 });
@@ -69,11 +72,19 @@ test("every registry key's public key is the one .well-known/did.json publishes 
   }
 });
 
-test("committed registry's status-list file exists under status/", () => {
-  const [key] = loadKeyRegistry();
-  assert.match(key.statusListFile, /^status\/[A-Za-z0-9._-]+\.json$/);
-  const list = JSON.parse(readFileSync(path.join(REPO, key.statusListFile), "utf8"));
-  assert.equal(list.type.includes("BitstringStatusListCredential"), true);
+test("every registry key's status-list file exists under status/ and is a BitstringStatusListCredential", () => {
+  for (const key of loadKeyRegistry()) {
+    assert.match(key.statusListFile, /^status\/[A-Za-z0-9._-]+\.json$/);
+    const file = path.join(REPO, key.statusListFile);
+    assert.ok(existsSync(file), `${key.fragment}: ${key.statusListFile} is registered but not committed`);
+    const list = JSON.parse(readFileSync(file, "utf8"));
+    assert.equal(list.type.includes("BitstringStatusListCredential"), true, `${key.statusListFile} type`);
+  }
+});
+
+test("committed registry: every key has an epochStart instant, and the two keys' epochs are the stated ones", () => {
+  const starts = Object.fromEntries(loadKeyRegistry().map((k) => [k.fragment, k.epochStart]));
+  assert.deepEqual(starts, { "key-2026-07": "2026-07-01T00:00:00Z", "key-2026-12": "2026-12-01T00:00:00Z" });
 });
 
 test("parse accepts a well-formed registry", () => {
@@ -129,6 +140,15 @@ test("parse refuses a non-integer or out-of-range bit", () => {
   assert.throws(() => parseKeyRegistry(registryOf(entry({ statusListBit: 1.5 }))), /statusListBit/);
   assert.throws(() => parseKeyRegistry(registryOf(entry({ statusListBit: -1 }))), /statusListBit/);
   assert.throws(() => parseKeyRegistry(registryOf(entry({ statusListBit: 131072 }))), /statusListBit/);
+});
+
+test("parse refuses a missing or non-instant epochStart", () => {
+  const e = entry();
+  delete (e as any).epochStart;
+  assert.throws(() => parseKeyRegistry(registryOf(e)), /epochStart/);
+  assert.throws(() => parseKeyRegistry(registryOf(entry({ epochStart: "2026-07-01" }))), /epochStart/);
+  assert.throws(() => parseKeyRegistry(registryOf(entry({ epochStart: "2026-02-30T00:00:00Z" }))), /epochStart/);
+  assert.throws(() => parseKeyRegistry(registryOf(entry({ epochStart: "2026-07-01T00:00:00+02:00" }))), /epochStart/);
 });
 
 test("parse refuses a public key that is not multibase base58btc", () => {

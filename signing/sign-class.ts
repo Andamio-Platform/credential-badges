@@ -65,13 +65,6 @@ const transcriptDir = (mode: Mode) => (mode === "kms" ? KMS_TRANSCRIPT_DIR : DRY
 
 const NETWORK = "mainnet";
 
-/** A class artifact has no claim-tx block_time to date the proof to, and a
- *  wall-clock value would break byte-stability. The badge's own identity
- *  is content-derived and immutable, so the proof is dated to the signing-key
- *  epoch — stable across re-signs under the same key, and naturally distinct
- *  after a rotation. */
-const PROOF_CREATED = "2026-07-01T00:00:00Z";
-
 type Mode = "local" | "kms";
 
 interface SignResult {
@@ -135,7 +128,11 @@ async function signOne(
   }
 
   const { state, signer } = countingSigner(rawSigner);
-  const signed: any = await issueWith(credential, signer, loader, PROOF_CREATED);
+  // A class artifact has no claim-tx block_time to date the proof to, and a
+  // wall-clock value would break byte-stability. The proof is dated to the
+  // signing key's epoch start: stable across re-signs under the same key, and
+  // naturally distinct after a rotation.
+  const signed: any = await issueWith(credential, signer, loader, key.epochStart);
 
   if (state.calls !== 1) {
     throw new Error(

@@ -1,8 +1,8 @@
 // Rung 8.3 · BitstringStatusList builder: key-epoch suspension list, sized to
 // the W3C BitstringStatusList minimum.
 //
-// Builds the UNSIGNED key-epoch status list credential for a signing key. The
-// key's URL, bit and fragment come from keys/registry.json (the same registry
+// Builds the UNSIGNED key-epoch status list credential for a covered key. The
+// list's URL, bit and epoch come from keys/registry.json (the same registry
 // the issuer reads), never from a constant here. Semantics:
 //
 //   - `statusPurpose: "suspension"` — the W3C-standard purpose for
@@ -58,13 +58,6 @@ export function suspendedPositionsFor(statusListFile: string, state: SuspendedSt
   return state[statusListFile] ?? [];
 }
 
-// Deterministic dating convention for the status list credential: the first
-// instant of the key epoch the list covers (key-epoch-2026-07 -> July 2026). Like the
-// subject credential's block_time pinning, this is a stated convention, not a
-// wall-clock reading — it makes KMS re-signs of an unchanged list reproduce
-// byte-identical artifacts.
-export const STATUS_LIST_VALID_FROM = "2026-07-01T00:00:00Z";
-
 /** Multibase base64url-no-pad ("u" prefix), per W3C Bitstring Status List. */
 export function multibaseB64UrlNoPad(bytes: Uint8Array): string {
   return "u" + Buffer.from(bytes).toString("base64url");
@@ -74,6 +67,23 @@ export function multibaseB64UrlNoPad(bytes: Uint8Array): string {
  *  Generation Algorithm. node:zlib writes mtime=0, so this is deterministic. */
 export function encodeStatusList(bits: Uint8Array): string {
   return multibaseB64UrlNoPad(gzipSync(bits));
+}
+
+/** The encodedList to commit for a list: the committed file's own string when
+ *  its bitstring equals the freshly built one, else the freshly built string.
+ *  The gzip header's OS byte differs by platform (the committed files were
+ *  written on macOS, Linux builds another byte), and encodedList is inside the
+ *  signed document, so a re-sign must carry the committed bytes forward or the
+ *  unsigned content changes. A changed bitstring (a kill-switch flip) takes the
+ *  fresh encoding. */
+export function reusableEncodedList(committed: any | undefined, built: string): string {
+  const committedEncoded: unknown = committed?.credentialSubject?.encodedList;
+  if (typeof committedEncoded !== "string") return built;
+  const same = Buffer.compare(
+    Buffer.from(decodeStatusList(committedEncoded)),
+    Buffer.from(decodeStatusList(built)),
+  ) === 0;
+  return same ? committedEncoded : built;
 }
 
 /** Inverse of encodeStatusList — used by the loopback status check. */
@@ -128,7 +138,9 @@ export function buildStatusListCredential(issuerDid: string, key: KeyEntry, opts
     id: url,
     type: ["VerifiableCredential", "BitstringStatusListCredential"],
     issuer: issuerDid,
-    validFrom: STATUS_LIST_VALID_FROM,
+    // The COVERED key's epoch start: a list's validFrom dates the key whose bit
+    // it carries, not the key that signs it (the proof's `created` does that).
+    validFrom: key.epochStart,
     credentialSubject: {
       id: `${url}#list`,
       type: "BitstringStatusList",

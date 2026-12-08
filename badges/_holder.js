@@ -302,7 +302,9 @@ export async function readSuspension(holderState, registry, doFetch) {
   await Promise.all([...urls].map(async (url) => {
     try {
       // _registry.json names each list by its absolute URL; the read goes to the
-      // same origin as the page, by pathname.
+      // same origin as the page, by pathname. This assumes every list is served
+      // by the static host that serves this page: generator/holder.py refuses a
+      // row whose statusListCredential has any other prefix.
       const r = await doFetch(new URL(url).pathname, { cache: "no-store" });
       if (!r.ok) return;
       const doc = await r.json();

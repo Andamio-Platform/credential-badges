@@ -107,7 +107,7 @@ export function createRequestHandler(deps: AppDeps) {
     overrides: deps.signerOverrides ?? {},
     andamioContext: deps.andamioContext,
   });
-  const checkStatus = makeCheckStatus(deps.statusListCredential, statusListUrl(deps.key));
+  const checkStatus = makeCheckStatus(deps.statusListCredential, statusListUrl(deps.key), deps.key.statusListBit);
 
   return async function handle(
     req: http.IncomingMessage,

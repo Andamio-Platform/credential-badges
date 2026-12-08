@@ -28,7 +28,7 @@ It does carry a credential subject, whose identifier is the *achievement itself*
 The signed credential asserting that one named holder earned one specific badge. Identified by badge *and* holder, because a badge coordinate alone does not identify a credential — a single badge routinely has many holders. Carries the holder's Access Token alias by necessity; a shared, holder-agnostic address can never serve one truthfully.
 
 ### Key-Epoch Status List
-The revocation/suspension status credential covering everything signed under one signing-key epoch. Mutable **by design** — the key-compromise kill-switch flips its bits in an emergency — so it is deliberately excluded from byte-freeze invariants that protect other published artifacts.
+The revocation/suspension status credential for one signing key: each registered key has its own list, and the key's bit sits in that list (`keys/registry.json`). Any published key may sign any list; the list's `validFrom` dates the key it covers and its proof dates the key that signed it. Mutable **by design** — the key-compromise kill-switch flips its bits in an emergency — so it is deliberately excluded from byte-freeze invariants that protect other published artifacts.
 
 ## Integrity invariants and processes
 

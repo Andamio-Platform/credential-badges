@@ -217,7 +217,7 @@ export async function runStartupDriftCheck(deps: DriftCheckDeps): Promise<{
   const committedCtx = deps.bundledAndamioContext ?? loadCommittedAndamioContext();
   const liveCtx = await fetchJsonWithRetry(ANDAMIO_CONTEXT_URL, fetchImpl, delays, log);
   if (liveCtx !== null) {
-    if (JSON.stringify(liveCtx) !== JSON.stringify(committedCtx)) {
+    if (canonicalJson(liveCtx) !== canonicalJson(committedCtx)) {
       throw new DriftError(
         `live ${ANDAMIO_CONTEXT_URL} drifted from the bundled committed context/v1.jsonld — refusing to start (signatures would not be third-party reproducible)`,
       );

@@ -84,6 +84,11 @@ export function makeCheckStatus(key: KeyEntry, source: StatusListSource = "commi
           `statusListIndex is not an integer: ${JSON.stringify(status.statusListIndex)}`,
         );
       }
+      if (index !== key.statusListBit) {
+        throw new Error(
+          `statusListIndex ${index} is not ${key.fragment}'s bit ${key.statusListBit} in keys/registry.json`,
+        );
+      }
       if (statusBitAt(bits, index) === 1) {
         throw new Error(
           `credential SUSPENDED at statusListIndex ${index} (signing key version not fresh — chain remains authoritative)`,

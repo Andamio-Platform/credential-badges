@@ -1,0 +1,165 @@
+// Hermetic checks for the status-list signing run: argument parsing, the output
+// path guard, the published-key check, transcript naming, and encodedList
+// byte reuse, and the KMS key pin. Node builtins only (status-list-run.ts is dependency-free), so the
+// signing-hardening CI job runs it with no npm install. No KMS, no network.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+
+import {
+  assertKeyPublished,
+  parseSignStatusListArgs,
+  refuseStatusOutPath,
+  renderRunTranscript,
+  resolveKeyPin,
+  transcriptFileName,
+} from "./status-list-run.ts";
+import { buildStatusListCredential, encodeStatusList, reusableEncodedList } from "./status-list.ts";
+import { loadKeyRegistry } from "../keys/registry.ts";
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const REGISTRY = loadKeyRegistry();
+const ISSUER_DID = "did:web:credentials.andamio.io";
+
+test("parse: --list and --signer are required; no default target list", () => {
+  assert.throws(() => parseSignStatusListArgs([]), /--list/);
+  assert.throws(() => parseSignStatusListArgs(["--signer", "kms"]), /--list/);
+  assert.throws(() => parseSignStatusListArgs(["--list", "key-2026-12"]), /--signer/);
+  assert.throws(() => parseSignStatusListArgs(["--list", "key-2026-12", "--signer", "hsm"]), /--signer/);
+});
+
+test("parse: a kms run takes no --out (it writes the list its registry entry names)", () => {
+  assert.deepEqual(parseSignStatusListArgs(["--list", "key-2026-12", "--signer", "kms"]), {
+    list: "key-2026-12",
+    signer: "kms",
+    out: undefined,
+  });
+  assert.throws(
+    () => parseSignStatusListArgs(["--list", "key-2026-12", "--signer", "kms", "--out", "/tmp/x.json"]),
+    /--out is for --signer local/,
+  );
+});
+
+test("parse: a local dry run requires --out; repeated single-value flags are refused", () => {
+  assert.throws(() => parseSignStatusListArgs(["--list", "key-2026-12", "--signer", "local"]), /--out/);
+  assert.deepEqual(
+    parseSignStatusListArgs(["--list", "key-2026-12", "--signer", "local", "--out", "scratch/list.json"]).out,
+    "scratch/list.json",
+  );
+  assert.throws(
+    () => parseSignStatusListArgs(["--list", "key-2026-12", "--list", "key-2026-07", "--signer", "kms"]),
+    /given more than once/,
+  );
+});
+
+test("out guard: a dry-run output may not land under status/ (the served tree)", () => {
+  assert.throws(() => refuseStatusOutPath(join(REPO, "status", "key-epoch-2026-12.json"), REPO), /status\//);
+  assert.throws(() => refuseStatusOutPath("status/x.json", REPO), /status\//);
+  const ok = refuseStatusOutPath("out/status-list-dry.json", REPO);
+  assert.equal(ok, join(REPO, "out", "status-list-dry.json"));
+});
+
+test("published-key check: the signing key must be in the committed did.json with the same multibase", () => {
+  const did = {
+    verificationMethod: REGISTRY.map((k) => ({
+      id: `${ISSUER_DID}#${k.fragment}`,
+      type: "Multikey",
+      controller: ISSUER_DID,
+      publicKeyMultibase: k.publicKeyMultibase,
+    })),
+  };
+  for (const k of REGISTRY) assert.doesNotThrow(() => assertKeyPublished(k, did));
+
+  const unpublished = { ...REGISTRY[1], fragment: "key-2027-01" };
+  assert.throws(() => assertKeyPublished(unpublished, did), /not published in the committed did\.json/);
+
+  const rotated = { ...REGISTRY[0], publicKeyMultibase: REGISTRY[1].publicKeyMultibase };
+  assert.throws(() => assertKeyPublished(rotated, did), /publicKeyMultibase/);
+});
+
+test("transcript names: one file per run, attributable to the list and the signing key, never overwriting another", () => {
+  const a = transcriptFileName("kms", "key-2026-12", "key-2026-12", "2026-12-08T10:00:00.000Z");
+  const b = transcriptFileName("kms", "key-2026-12", "key-2026-12", "2026-12-08T10:00:01.000Z");
+  assert.notEqual(a, b);
+  assert.match(a, /^status-list-kms-list-key-2026-12-signed-key-2026-12-2026-12-08T10-00-00-000Z\.txt$/);
+  assert.notEqual(
+    transcriptFileName("kms", "key-2026-07", "key-2026-12", "2026-12-08T10:00:00.000Z"),
+    transcriptFileName("kms", "key-2026-12", "key-2026-12", "2026-12-08T10:00:00.000Z"),
+    "the covered list is part of the name",
+  );
+});
+
+test("transcript text records the list, the signing key, the KMS call count and the proof", () => {
+  const text = renderRunTranscript({
+    mode: "kms",
+    list: REGISTRY[1],
+    signingKey: REGISTRY[1],
+    startedAt: "2026-12-08T10:00:00.000Z",
+    kmsCalls: 1,
+    outcome: "OK",
+    artifactSha256: "ab".repeat(32),
+    proofValue: "zXYZ",
+    created: "2026-12-01T00:00:00Z",
+    encodedListSource: "built",
+  });
+  assert.match(text, /mode:\s+kms/);
+  assert.match(text, /list:\s+status\/key-epoch-2026-12\.json \(key-2026-12, bit 0\)/);
+  assert.match(text, /signed by:\s+did:web:credentials\.andamio\.io#key-2026-12/);
+  assert.match(text, /KMS asymmetric-sign calls:\s+1/);
+  assert.match(text, /outcome:\s+OK/);
+  assert.match(text, /proofValue:\s+zXYZ/);
+});
+
+test("encodedList reuse: a committed list whose bits match the declared state keeps its exact bytes", () => {
+  const built: any = buildStatusListCredential(ISSUER_DID, REGISTRY[0]);
+  // Same bits, different gzip bytes: the OS byte (header offset 9) patched to
+  // macOS's value, as in the committed file. gunzip ignores it, so the bits match.
+  const raw = Buffer.from(built.credentialSubject.encodedList.slice(1), "base64url");
+  raw[9] = 0x13;
+  const foreign = "u" + raw.toString("base64url");
+  assert.notEqual(foreign, built.credentialSubject.encodedList);
+  const committedSameBits = { credentialSubject: { encodedList: foreign } };
+  assert.equal(reusableEncodedList(committedSameBits, built.credentialSubject.encodedList), foreign);
+  // Bits differ (a kill-switch flip): the freshly built encoding wins.
+  const flipped = new Uint8Array(16384);
+  flipped[0] = 0b1000_0000;
+  const committedFlipped = { credentialSubject: { encodedList: encodeStatusList(flipped) } };
+  assert.equal(
+    reusableEncodedList(committedFlipped, built.credentialSubject.encodedList),
+    built.credentialSubject.encodedList,
+  );
+  // No committed file yet (a new list): build fresh.
+  assert.equal(reusableEncodedList(undefined, built.credentialSubject.encodedList), built.credentialSubject.encodedList);
+});
+
+
+// --- resolveKeyPin: the KMS key pin for a status-list run -------------------
+
+{
+  const key = { fragment: "key-x", publicKeyMultibase: "z6MkA" } as any;
+  const vmId = "did:web:credentials.andamio.io#key-x";
+  const doc = (mb?: string) => ({ verificationMethod: mb ? [{ id: vmId, publicKeyMultibase: mb }] : [] });
+
+  test("resolveKeyPin: key live and matching → live did.json", () => {
+    assert.equal(resolveKeyPin({ key, vmId, kmsMultibase: "z6MkA", committedDid: doc("z6MkA"), liveDid: doc("z6MkA") }), "live did.json");
+  });
+  test("resolveKeyPin: key not live yet → committed did.json", () => {
+    assert.equal(
+      resolveKeyPin({ key, vmId, kmsMultibase: "z6MkA", committedDid: doc("z6MkA"), liveDid: doc() }),
+      "committed did.json (not yet deployed)",
+    );
+  });
+  test("resolveKeyPin: KMS key differs from the registry → refused", () => {
+    assert.throws(() => resolveKeyPin({ key, vmId, kmsMultibase: "z6MkB", committedDid: doc("z6MkB"), liveDid: doc() }), /registry/);
+  });
+  test("resolveKeyPin: committed did.json differs or lacks the key → refused", () => {
+    assert.throws(() => resolveKeyPin({ key, vmId, kmsMultibase: "z6MkA", committedDid: doc("z6MkB"), liveDid: doc() }), /committed did.json/);
+    assert.throws(() => resolveKeyPin({ key, vmId, kmsMultibase: "z6MkA", committedDid: doc(), liveDid: doc() }), /committed did.json/);
+  });
+  test("resolveKeyPin: live did.json publishes a different key under the id → refused", () => {
+    assert.throws(() => resolveKeyPin({ key, vmId, kmsMultibase: "z6MkA", committedDid: doc("z6MkA"), liveDid: doc("z6MkB") }), /live did.json/);
+  });
+}

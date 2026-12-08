@@ -218,7 +218,7 @@ test("next-steps output names the hardened re-sign, the constant, and the sha-pi
   const result = prepareFlip(COMMITTED, KEY_EPOCH, 0, "compromised-key");
   const steps = renderNextSteps(result);
   // The tool prepares; the operator signs via the existing hardened path.
-  assert.match(steps, /npm run sign:status/);
+  assert.match(steps, /npm run sign:status -- --list key-2026-07 --signer kms/);
   assert.match(steps, /exactly ONE KMS call/);
   // The flip lands in code: the committed constant the builder + CI read.
   assert.match(
@@ -226,7 +226,7 @@ test("next-steps output names the hardened re-sign, the constant, and the sha-pi
     /SUSPENDED_KEY_VERSION_POSITIONS: Readonly<Record<string, readonly number\[\]>> = \{"status\/key-epoch-2026-07\.json":\[0\]\}/,
   );
   // The committed-file sha-pin test's update procedure is referenced.
-  assert.match(steps, /COMMITTED_STATUS_FILE_SHA256/);
+  assert.match(steps, /COMMITTED_STATUS_FILE_SHA256\["key-2026-07"\]/);
   assert.match(steps, /shasum -a 256 status\/key-epoch-2026-07\.json/);
   assert.match(steps, /UPDATE THIS PIN ON EVERY LEGITIMATE RE-SIGN/);
   // Propagation + the required cross-verifier read (runbook residual risk 1).

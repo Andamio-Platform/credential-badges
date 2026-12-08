@@ -69,8 +69,8 @@ since Rung 8.3 in its FINAL production shape: the flat
 top-level `courseOwner` attribution (assessor omitted — the on-chain record
 names none), and a `credentialStatus` BitstringStatusListEntry pointing at the
 served key-epoch status list ([`status/key-epoch-2026-07.json`](../status/key-epoch-2026-07.json),
-signed with the same key; `statusPurpose: "suspension"`, one bit per key
-version, the bit `keys/registry.json` gives the signing key, which is 0).
+which covers key-2026-07; `statusPurpose: "suspension"`, one bit per key
+version, the bit `keys/registry.json` gives the key, which is 0).
 
 ## The subject credential (full identifiers, re-derived live from Andamioscan)
 
@@ -168,6 +168,88 @@ Rung-8 hardening (issue #54, findings 1 + 2):
   the artifact is written atomically (temp file + rename) — a failed assert
   can never leave a partial artifact.
 
+## Key-epoch status lists (one per key)
+
+`keys/registry.json` lists every signing key. Each key owns one status list
+(`statusListFile`, `statusListBit`) and an `epochStart`. A list carries its
+covered key's suspension bit, and **any published key may sign any list**:
+
+- a list's `validFrom` is the **covered** key's `epochStart`;
+- a proof's `created` is the **signing** key's `epochStart`, so a re-sign by
+  another key is deterministic;
+- `encodedList` is carried over from the committed file whenever its bitstring
+  is unchanged, so a re-sign never rewrites the list's unsigned content.
+- Bit 0 of `status/key-epoch-2026-07.json` is key-2026-07. Seventy baked badges
+  index it, so it never moves.
+
+`sign-status-list.ts` builds and signs one list per run. It takes the covered
+list explicitly and signs with the key named by `KMS_KEY_VERSION_NAME`:
+
+```
+cd signing
+export KMS_KEY_VERSION_NAME="$(jq -r '.keys[] | select(.fragment=="<signing-fragment>") | .kmsKeyVersionName' ../keys/registry.json)"
+npm run sign:status -- --list <covered-fragment> --signer kms|local [--out <path>]
+```
+
+- `--list` is required and has no default: the registry fragment of the list to
+  build.
+- `--signer kms` makes exactly one KMS signature and writes the covered list's
+  `statusListFile`. It refuses, before any signature, when the signing key is not
+  in the committed `.well-known/did.json`, when the anchor gate fails, or when the
+  KMS public key differs from the registry entry or the committed `did.json`. If
+  the live `did.json` already publishes the key, it must match too, and the
+  proof is verified against the live document. A key that is not live yet (new
+  in this change) is verified against the committed `did.json`, which ships in
+  the same static-host deploy as the lists it signs. The transcript records
+  which one was used.
+- `--signer local` signs with an ephemeral key bound to the signing key's
+  verification method and checks the result against the committed `did.json` with
+  that one key swapped. It makes no KMS call and writes only `--out`, which must be
+  outside `status/`.
+
+Transcripts: every run that reached a signer writes one transcript, created
+exclusively so that no run overwrites another. A `kms` run writes
+`signing/transcripts/status-list-kms-list-<list>-signed-<signer>-<stamp>.txt`
+(committed with the artifact). A `local` run writes under `signing/out/`
+(git-ignored).
+
+Operator procedure, in order:
+
+1. **Dry run.** Run `--list key-2026-12 --signer local --out <scratch path>`
+   with the key-2026-12 `KMS_KEY_VERSION_NAME`. Check the printed
+   `proof.verificationMethod` and `proof.created`, and that the written list has
+   `validFrom` `2026-12-01T00:00:00Z` and bit 0 clear. The run needs network for
+   the anchor gate and the W3C contexts; the contexts are then cached under
+   `signing/out/ctx-cache/`.
+2. **Real run, the 2026-12 list.** Run `--list key-2026-12 --signer kms` with the
+   key-2026-12 `KMS_KEY_VERSION_NAME`. Before `key-2026-12` is live, the key is
+   pinned to the registry and the committed `did.json` and the proof is verified
+   against the committed `did.json`. This writes `status/key-epoch-2026-12.json`
+   and a transcript.
+3. **Pins.** Run `shasum -a 256 ../status/key-epoch-2026-12.json` and paste the
+   result into `COMMITTED_STATUS_FILE_SHA256["key-2026-12"]` in
+   `status-list.test.ts`. Run `npm run test:expansion-pin`; its failure output
+   prints the computed canonical hash for `status/key-epoch-2026-12.json`. Paste
+   it into `STATUS_LIST_CANONICAL_SHA256` in `expansion-pin.dep-test.ts`. Then run
+   `npm run test:status-list`.
+4. **Re-sign the 2026-07 list.** Run `--list key-2026-07 --signer kms` with the
+   key-2026-12 `KMS_KEY_VERSION_NAME`. Check that `git diff -- status/` changes
+   only the `proof` block: `verificationMethod` becomes `#key-2026-12`, `created`
+   becomes `2026-12-01T00:00:00Z`, and `proofValue` changes. Then repeat step 3 for
+   key-2026-07 and its pins.
+
+Validation. The external verifiers resolve `did:web` live: spruce
+(`archive/verifier-spike/verifiers/spruce/run.sh <file>`, needs `cargo`) and the
+1EdTech validator. They can check the committed artifacts only once the
+`did.json` that publishes the signing key is live. The local dry run is signed by
+an ephemeral key, so they cannot check it.
+
+Gzip header byte. The committed lists carry the macOS gzip OS byte (`0x13`), and
+a fresh build on Linux writes `0x03`. The tool avoids the difference by reusing
+the committed `encodedList` whenever the bitstring is unchanged (the step-4
+re-sign above). A new list, such as key-2026-12, takes whatever byte the running
+platform writes. The committed file is the artifact, so that is fine.
+
 ## Repro commands
 
 ```
@@ -179,8 +261,9 @@ npm install
 npm run check-anchor     # anchor gate only; writes out/anchor.json
 npm run map              # gate + unsigned credential; writes out/credential-unsigned.json
 npm run sign:local       # gate + loopback sign/verify with an ephemeral key (no KMS)
-npm run sign:status      # gate + key-pin check + ONE KMS sign of the key-epoch
-                         #   status list -> writes ../status/key-epoch-2026-07.json
+npm run sign:status -- --list <fragment> --signer kms|local
+                         # one status list (see "Key-epoch status lists" below)
+npm run test:status-list # status-list proofs against the committed did.json (npm ci)
 npm run sign:kms         # gate + key-pin check + ONE KMS sign + live-did verify
                          #   -> writes ./signed-credential.json
 npm run verify           # standalone digitalbazaar verify of the committed artifact

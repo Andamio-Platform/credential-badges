@@ -149,12 +149,18 @@ export function makeLocalSigner(): { signer: RawSigner; overrides: Record<string
   };
 }
 
-// Exported for sign-status-list.ts (Rung 8.3), which runs the same pin before
-// its one KMS call.
+/** The KMS key version's public key, as did.json publicKeyMultibase. */
+export function kmsPublicKeyMultibase(key: KeyEntry): string {
+  const pem = execFileSync("gcloud", kmsGcloudArgs(key.kmsKeyVersionName).getPublicKey, { encoding: "utf8" });
+  return rawPublicKeyToMultibase(spkiPemToRawPublicKey(pem));
+}
+
+// Used by sign-class.ts: class credentials are signed only with a key the live
+// did.json already publishes. Status lists use resolveKeyPin
+// (status-list-run.ts), which also accepts a key new in the committed did.json.
 export async function assertKmsKeyPinnedToLiveDid(key: KeyEntry): Promise<void> {
   const vmId = verificationMethodId(key);
-  const pem = execFileSync("gcloud", kmsGcloudArgs(key.kmsKeyVersionName).getPublicKey, { encoding: "utf8" });
-  const kmsMultibase = rawPublicKeyToMultibase(spkiPemToRawPublicKey(pem));
+  const kmsMultibase = kmsPublicKeyMultibase(key);
   // fetchLiveDidDocument NEVER reads the disk cache (finding 2): this pin is
   // against the network's current did.json on every run.
   const didDoc = await fetchLiveDidDocument();
