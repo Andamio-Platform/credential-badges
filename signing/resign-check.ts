@@ -31,10 +31,13 @@ import {
   clearContextCache,
 } from "./document-loader.ts";
 import { makeKmsSigner, issueWith, verifyWith } from "./sign.ts";
+import { activeKeyFromEnv } from "../keys/registry.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 async function main() {
+  // The signing key comes from configuration.
+  const key = activeKeyFromEnv();
   await clearContextCache();
 
   // THE GATE — same rule as sign.ts: zero KMS operations unless the live
@@ -54,7 +57,7 @@ async function main() {
   // The exact signed document: the committed artifact minus its proof.
   const { proof: _proof, ...credential } = committed;
 
-  const inner = makeKmsSigner();
+  const inner = makeKmsSigner(key);
   let kmsSignCalls = 0;
   const signer = {
     ...inner,
@@ -75,7 +78,7 @@ async function main() {
     committedProof.created,
   );
   console.log(`KMS asymmetric-sign calls: ${kmsSignCalls}`);
-  await verifyWith(signed, loader, makeCheckStatus());
+  await verifyWith(signed, loader, makeCheckStatus(key));
 
   if (!Array.isArray(signed.proof)) signed.proof = [signed.proof];
   const resignedBytes = JSON.stringify(signed, null, 2) + "\n";

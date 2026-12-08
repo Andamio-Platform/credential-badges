@@ -157,8 +157,10 @@ def test_registry_shape_and_signed_flag():
     assert set(reg) == expected, f"registry keys != credentials.json records ({len(reg)} vs {len(expected)})"
     for stem, meta in reg.items():
         assert STEM_RE.match(stem), f"registry key not a valid stem: {stem}"
+        status = {"statusListCredential", "statusListIndex"}
         assert {"course_title", "module_title", "signed"} <= set(meta) <= {
-            "course_title", "module_title", "signed", "design"}, f"bad entry: {stem}"
+            "course_title", "module_title", "signed", "design"} | status, f"bad entry: {stem}"
+        assert set(meta) & status == (status if meta["signed"] else set()), f"status fields iff signed: {stem}"
         assert isinstance(meta["signed"], bool)
     assert reg[FLAGSHIP]["signed"] is True, "flagship must be signed"
     # Not every badge is signed: a newly registered badge ships unsigned, because
@@ -351,6 +353,54 @@ def test_heading_names_the_credential_check_before_the_holder_set():
     assert "<h1>This credential, and every badge held by" in html
     assert "data-holder-alias" in html, "the alias hook must survive the rewording"
     print("  ✅ h1 names the credential check first, then the holder's set")
+
+
+def test_signed_registry_rows_carry_their_own_status_list_and_index():
+    # Each signed badge names the status list and bit its baked credential
+    # carries; the holder viewer reads these per badge, never from a constant.
+    reg = holder.build_registry()
+    keys = json.load(open(os.path.join(REPO, "keys", "registry.json")))["keys"]
+    signed = {s: m for s, m in reg.items() if m["signed"]}
+    assert signed, "at least one signed badge is expected"
+    for stem, meta in signed.items():
+        assert isinstance(meta.get("statusListCredential"), str), f"missing statusListCredential: {stem}"
+        assert isinstance(meta.get("statusListIndex"), int), f"statusListIndex must be an int: {stem}"
+    for stem, meta in reg.items():
+        if not meta["signed"]:
+            assert "statusListCredential" not in meta and "statusListIndex" not in meta, stem
+    flagship = reg[FLAGSHIP]
+    k = keys[0]
+    assert flagship["statusListCredential"] == "https://credentials.andamio.io/" + k["statusListFile"]
+    assert flagship["statusListIndex"] == k["statusListBit"]
+
+
+def test_status_fields_refuse_a_credential_whose_status_disagrees_with_its_key():
+    # The generator cross-checks the baked credential against the registry:
+    # a wrong bit, or a proof by an unregistered key, must fail loudly.
+    keys = json.load(open(os.path.join(REPO, "keys", "registry.json")))["keys"]
+    k = keys[0]
+    good = {
+        "proof": [{"verificationMethod": "did:web:credentials.andamio.io#" + k["fragment"]}],
+        "credentialStatus": {
+            "statusListCredential": "https://credentials.andamio.io/" + k["statusListFile"],
+            "statusListIndex": str(k["statusListBit"]),
+        },
+    }
+    assert holder.status_fields_for(good, keys) == {
+        "statusListCredential": "https://credentials.andamio.io/" + k["statusListFile"],
+        "statusListIndex": k["statusListBit"],
+    }
+    for label, mutate in (
+        ("wrong bit", lambda c: c["credentialStatus"].update(statusListIndex=str(k["statusListBit"] + 1))),
+        ("unregistered key", lambda c: c["proof"][0].update(verificationMethod="did:web:credentials.andamio.io#key-retired")),
+    ):
+        bad = json.loads(json.dumps(good))
+        mutate(bad)
+        try:
+            holder.status_fields_for(bad, keys)
+        except ValueError:
+            continue
+        raise AssertionError(f"{label} must refuse")
 
 
 def _main():

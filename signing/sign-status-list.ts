@@ -8,7 +8,7 @@
 //      ever reachable without a passing live anchor read; the gate invariant
 //      holds for every signing entrypoint.
 //   3. assertKmsKeyPinnedToLiveDid() — KMS public key must equal the LIVE
-//      did.json pin for #key-2026-07; mismatch refuses to sign.
+//      did.json pin for the configured key's fragment; mismatch refuses to sign.
 //   4. Exactly ONE `gcloud kms asymmetric-sign` call, asserted before any
 //      artifact write; atomic write (temp + rename).
 //
@@ -27,6 +27,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { checkAnchor } from "./check-anchor.ts";
+import { activeKeyFromEnv } from "../keys/registry.ts";
 import {
   makeDocumentLoader,
   clearContextCache,
@@ -44,9 +45,12 @@ import {
 } from "./sign.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const OUT_FILE = path.join(HERE, "..", "status", "key-epoch-2026-07.json");
-
 async function main() {
+  // The signing key comes from configuration. Its registry entry names
+  // the status list this run writes (the list is per key).
+  const key = activeKeyFromEnv();
+  const OUT_FILE = path.join(HERE, "..", key.statusListFile);
+
   // status/ is committed and served, so it always exists at the right path and
   // never at a wrong one. Check before any KMS call: a wrong OUT_FILE must fail
   // here, loudly, not write the kill-switch artifact somewhere nothing serves.
@@ -65,12 +69,12 @@ async function main() {
     `anchor gate PASSED: ${anchor.courseId}.${anchor.sltHash} (tx ${anchor.claimTxHash})`,
   );
 
-  await assertKmsKeyPinnedToLiveDid();
+  await assertKmsKeyPinnedToLiveDid(key);
 
-  const credential = buildStatusListCredential(ISSUER_DID);
+  const credential = buildStatusListCredential(ISSUER_DID, key);
 
   // Single-KMS-call assertion, enforced at the seam (resign-check pattern).
-  const inner = makeKmsSigner();
+  const inner = makeKmsSigner(key);
   let kmsSignCalls = 0;
   const signer = {
     ...inner,

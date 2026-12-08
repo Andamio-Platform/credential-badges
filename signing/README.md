@@ -70,7 +70,7 @@ top-level `courseOwner` attribution (assessor omitted — the on-chain record
 names none), and a `credentialStatus` BitstringStatusListEntry pointing at the
 served key-epoch status list ([`status/key-epoch-2026-07.json`](../status/key-epoch-2026-07.json),
 signed with the same key; `statusPurpose: "suspension"`, one bit per key
-version, bit 0 = `#key-2026-07` = 0).
+version, the bit `keys/registry.json` gives the signing key, which is 0).
 
 ## The subject credential (full identifiers, re-derived live from Andamioscan)
 
@@ -174,6 +174,8 @@ Rung-8 hardening (issue #54, findings 1 + 2):
 cd signing
 npm install
 
+# Every command reads KMS_KEY_VERSION_NAME (the full CryptoKeyVersion name of
+# the signing key); it must have an entry in keys/registry.json.
 npm run check-anchor     # anchor gate only; writes out/anchor.json
 npm run map              # gate + unsigned credential; writes out/credential-unsigned.json
 npm run sign:local       # gate + loopback sign/verify with an ephemeral key (no KMS)

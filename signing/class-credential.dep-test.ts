@@ -20,6 +20,10 @@ import jsonld from "jsonld";
 import { buildClassCredential, registry } from "./class-credential.ts";
 import { makeDocumentLoader } from "./document-loader.ts";
 
+import { loadKeyRegistry } from "../keys/registry.ts";
+
+const KEY = loadKeyRegistry()[0];
+
 const loader = makeDocumentLoader();
 const NETWORK = "mainnet";
 
@@ -33,7 +37,7 @@ async function signedBytes(cred: unknown): Promise<string> {
 }
 
 test("every source term survives expansion — nothing silently dropped", async () => {
-  const cred: any = buildClassCredential(registry()[0], NETWORK);
+  const cred: any = buildClassCredential(registry()[0], NETWORK, KEY);
   const expanded = await jsonld.expand(cred, { documentLoader: loader });
   const flat = JSON.stringify(expanded);
 
@@ -58,7 +62,7 @@ test("every source term survives expansion — nothing silently dropped", async 
 });
 
 test("the definition prose reaches the signed bytes", async () => {
-  const cred = buildClassCredential(registry()[0], NETWORK);
+  const cred = buildClassCredential(registry()[0], NETWORK, KEY);
   const nq = await signedBytes(cred);
   assert.ok(
     nq.includes("does not assert that any person holds it"),
@@ -71,22 +75,22 @@ test("the definition prose reaches the signed bytes", async () => {
 });
 
 test("no holder identity reaches the signed bytes", async () => {
-  const nq = await signedBytes(buildClassCredential(registry()[0], NETWORK));
+  const nq = await signedBytes(buildClassCredential(registry()[0], NETWORK, KEY));
   assert.ok(!nq.includes(":recipient:"), "a recipient URN reached the signed graph");
   assert.ok(!/claimTxHash/i.test(nq), "a claim-transaction reference reached the signed graph");
 });
 
 test("canonicalization is deterministic across builds", async () => {
   const rec = registry()[0];
-  const a = await signedBytes(buildClassCredential(rec, NETWORK));
-  const b = await signedBytes(buildClassCredential(rec, NETWORK));
+  const a = await signedBytes(buildClassCredential(rec, NETWORK, KEY));
+  const b = await signedBytes(buildClassCredential(rec, NETWORK, KEY));
   assert.equal(a, b, "canonical N-Quads must be byte-stable");
 });
 
 test("every registered badge canonicalizes, and each produces distinct bytes", async () => {
   const seen = new Map<string, string>();
   for (const rec of registry()) {
-    const nq = await signedBytes(buildClassCredential(rec, NETWORK));
+    const nq = await signedBytes(buildClassCredential(rec, NETWORK, KEY));
     const id = `${rec.course_id}.${rec.slt_hash}`;
     const clash = seen.get(nq);
     assert.equal(clash, undefined, `${id} canonicalizes identically to ${clash}`);

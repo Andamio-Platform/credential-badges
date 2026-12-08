@@ -29,31 +29,32 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { decodeStatusList, statusBitAt, STATUS_LIST_URL } from "./status-list.ts";
+import { decodeStatusList, statusBitAt } from "./status-list.ts";
+import { statusListUrl, type KeyEntry } from "../keys/registry.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const COMMITTED_STATUS_FILE = path.join(
-  HERE, "..", "status", "key-epoch-2026-07.json",
-);
+const REPO_ROOT = path.join(HERE, "..");
 
 export type StatusListSource = "committed" | "live";
 
-async function loadStatusListCredential(source: StatusListSource): Promise<any> {
+async function loadStatusListCredential(key: KeyEntry, source: StatusListSource): Promise<any> {
+  const url = statusListUrl(key);
   if (source === "live") {
-    const res = await fetch(STATUS_LIST_URL, {
+    const res = await fetch(url, {
       headers: { accept: "application/ld+json, application/json" },
     });
-    if (!res.ok) throw new Error(`status list fetch ${STATUS_LIST_URL} -> HTTP ${res.status}`);
+    if (!res.ok) throw new Error(`status list fetch ${url} -> HTTP ${res.status}`);
     return res.json();
   }
   console.log(
-    `checkStatus: using COMMITTED status/key-epoch-2026-07.json for ${STATUS_LIST_URL} (pre-deploy override; live re-check happens post-tag)`,
+    `checkStatus: using COMMITTED ${key.statusListFile} for ${url} (pre-deploy override; live re-check happens post-tag)`,
   );
-  return JSON.parse(await fs.readFile(COMMITTED_STATUS_FILE, "utf8"));
+  return JSON.parse(await fs.readFile(path.join(REPO_ROOT, key.statusListFile), "utf8"));
 }
 
-/** checkStatus hook for @digitalbazaar/vc verifyCredential. */
-export function makeCheckStatus(source: StatusListSource = "committed") {
+/** checkStatus hook for @digitalbazaar/vc verifyCredential, for one signing key. */
+export function makeCheckStatus(key: KeyEntry, source: StatusListSource = "committed") {
+  const STATUS_LIST_URL = statusListUrl(key);
   return async function checkStatus({ credential }: { credential: any }) {
     const status = credential.credentialStatus;
     if (!status) return { verified: true };
@@ -66,7 +67,7 @@ export function makeCheckStatus(source: StatusListSource = "committed") {
           `credentialStatus points at ${status.statusListCredential}, expected ${STATUS_LIST_URL}`,
         );
       }
-      const listCred = await loadStatusListCredential(source);
+      const listCred = await loadStatusListCredential(key, source);
       const subject = listCred.credentialSubject ?? {};
       if (subject.statusPurpose !== status.statusPurpose) {
         throw new Error(

@@ -1,0 +1,174 @@
+// Key registry tests: the loader's validation rules and the committed registry
+// content. Hermetic: no network, no KMS. Runs in the signing-hardening CI job.
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import {
+  KEY_REGISTRY_FILE,
+  loadKeyRegistry,
+  parseKeyRegistry,
+  findKeyByKmsName,
+  statusListUrl,
+  verificationMethodId,
+  activeKeyFromEnv,
+  kmsGcloudArgs,
+  KEY_VERSION_REGION_END,
+  type KeyEntry,
+} from "./registry.ts";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const REPO = path.join(HERE, "..");
+
+const KMS_NAME =
+  "projects/andamio-credentials/locations/us-central1/keyRings/credential-badges-issuer/cryptoKeys/vc-sign-ed25519/cryptoKeyVersions/1";
+
+function entry(overrides: Partial<Record<keyof KeyEntry, unknown>> = {}): Record<string, unknown> {
+  return {
+    kmsKeyVersionName: KMS_NAME,
+    fragment: "key-2026-07",
+    statusListFile: "status/key-epoch-2026-07.json",
+    statusListBit: 0,
+    publicKeyMultibase: "z6Mkhnh1woBUSSQHjknh8jvjKax5hNAEZ37LEfWfnC2FYjt7",
+    ...overrides,
+  };
+}
+
+function registryOf(...entries: Record<string, unknown>[]): unknown {
+  return { keys: entries };
+}
+
+test("committed registry holds exactly the existing key, with the pinned values", () => {
+  const keys = loadKeyRegistry();
+  assert.equal(keys.length, 1);
+  assert.deepEqual(keys[0], {
+    kmsKeyVersionName: KMS_NAME,
+    fragment: "key-2026-07",
+    statusListFile: "status/key-epoch-2026-07.json",
+    statusListBit: 0,
+    publicKeyMultibase: keys[0].publicKeyMultibase,
+  });
+});
+
+test("committed registry's public key is the one .well-known/did.json publishes for its fragment", () => {
+  const did = JSON.parse(readFileSync(path.join(REPO, ".well-known", "did.json"), "utf8"));
+  const [key] = loadKeyRegistry();
+  const vm = did.verificationMethod.find((m: any) => m.id === `did:web:credentials.andamio.io#${key.fragment}`);
+  assert.ok(vm, "did.json publishes the registry fragment");
+  assert.equal(vm.publicKeyMultibase, key.publicKeyMultibase);
+});
+
+test("committed registry's status-list file exists under status/", () => {
+  const [key] = loadKeyRegistry();
+  assert.match(key.statusListFile, /^status\/[A-Za-z0-9._-]+\.json$/);
+  const list = JSON.parse(readFileSync(path.join(REPO, key.statusListFile), "utf8"));
+  assert.equal(list.type.includes("BitstringStatusListCredential"), true);
+});
+
+test("parse accepts a well-formed registry", () => {
+  const keys = parseKeyRegistry(registryOf(entry()));
+  assert.equal(keys[0].fragment, "key-2026-07");
+});
+
+test("parse refuses a registry with no keys", () => {
+  assert.throws(() => parseKeyRegistry({ keys: [] }), /at least one key/);
+});
+
+test("parse refuses a duplicate KMS key version name", () => {
+  assert.throws(
+    () => parseKeyRegistry(registryOf(entry(), entry({ fragment: "key-2026-08", statusListFile: "status/key-epoch-2026-08.json" }))),
+    /duplicate kmsKeyVersionName/,
+  );
+});
+
+test("parse refuses a duplicate did.json fragment", () => {
+  assert.throws(
+    () => parseKeyRegistry(registryOf(entry(), entry({ kmsKeyVersionName: KMS_NAME.replace("/1", "/2"), statusListFile: "status/other.json" }))),
+    /duplicate fragment/,
+  );
+});
+
+test("parse refuses two keys sharing a status-list file and bit", () => {
+  assert.throws(
+    () => parseKeyRegistry(registryOf(entry(), entry({ kmsKeyVersionName: KMS_NAME.replace("/1", "/2"), fragment: "key-2026-08" }))),
+    /duplicate status-list position/,
+  );
+});
+
+test("parse refuses a field that is missing", () => {
+  const e = entry();
+  delete (e as any).statusListBit;
+  assert.throws(() => parseKeyRegistry(registryOf(e)), /statusListBit/);
+});
+
+test("parse refuses a KMS name that is not a CryptoKeyVersion resource name", () => {
+  assert.throws(() => parseKeyRegistry(registryOf(entry({ kmsKeyVersionName: "vc-sign-ed25519" }))), /kmsKeyVersionName/);
+});
+
+test("parse refuses a fragment that would not be a safe URL fragment", () => {
+  assert.throws(() => parseKeyRegistry(registryOf(entry({ fragment: "key #1" }))), /fragment/);
+});
+
+test("parse refuses a status-list file outside status/", () => {
+  assert.throws(() => parseKeyRegistry(registryOf(entry({ statusListFile: "../secrets.json" }))), /statusListFile/);
+  assert.throws(() => parseKeyRegistry(registryOf(entry({ statusListFile: "keys/x.json" }))), /statusListFile/);
+});
+
+test("parse refuses a non-integer or out-of-range bit", () => {
+  assert.throws(() => parseKeyRegistry(registryOf(entry({ statusListBit: 1.5 }))), /statusListBit/);
+  assert.throws(() => parseKeyRegistry(registryOf(entry({ statusListBit: -1 }))), /statusListBit/);
+  assert.throws(() => parseKeyRegistry(registryOf(entry({ statusListBit: 131072 }))), /statusListBit/);
+});
+
+test("parse refuses a public key that is not multibase base58btc", () => {
+  assert.throws(() => parseKeyRegistry(registryOf(entry({ publicKeyMultibase: "abc" }))), /publicKeyMultibase/);
+});
+
+test("findKeyByKmsName returns the entry, and refuses an unknown name with a clear error", () => {
+  const keys = parseKeyRegistry(registryOf(entry()));
+  assert.equal(findKeyByKmsName(keys, KMS_NAME).fragment, "key-2026-07");
+  assert.throws(
+    () => findKeyByKmsName(keys, KMS_NAME.replace("/1", "/9")),
+    /not in the key registry/,
+  );
+});
+
+test("the registry file path is keys/registry.json next to this module", () => {
+  assert.equal(KEY_REGISTRY_FILE, path.join(HERE, "registry.json"));
+});
+
+test("the verification method id and status-list URL are derived from the entry (the values published today)", () => {
+  const [key] = loadKeyRegistry();
+  assert.equal(verificationMethodId(key), "did:web:credentials.andamio.io#key-2026-07");
+  assert.equal(statusListUrl(key), "https://credentials.andamio.io/status/key-epoch-2026-07.json");
+});
+
+test("activeKeyFromEnv resolves KMS_KEY_VERSION_NAME through the registry, and refuses missing or unknown names", () => {
+  const keys = parseKeyRegistry(registryOf(entry()));
+  assert.equal(activeKeyFromEnv({ KMS_KEY_VERSION_NAME: KMS_NAME }, keys).fragment, "key-2026-07");
+  assert.throws(() => activeKeyFromEnv({}, keys), /KMS_KEY_VERSION_NAME is required/);
+  assert.throws(() => activeKeyFromEnv({ KMS_KEY_VERSION_NAME: KMS_NAME.replace("/1", "/9") }, keys), /not in the key registry/);
+});
+
+test("kmsGcloudArgs derives the sign and get-public-key arguments from the resource name (the values hardcoded before)", () => {
+  const args = kmsGcloudArgs(KMS_NAME);
+  assert.deepEqual(args.sign, [
+    "kms", "asymmetric-sign", "--version", "1", "--key", "vc-sign-ed25519",
+    "--keyring", "credential-badges-issuer", "--location", "us-central1", "--project", "andamio-credentials",
+  ]);
+  assert.deepEqual(args.getPublicKey, [
+    "kms", "keys", "versions", "get-public-key", "1",
+    "--location", "us-central1", "--keyring", "credential-badges-issuer",
+    "--key", "vc-sign-ed25519", "--project", "andamio-credentials",
+  ]);
+  assert.throws(() => kmsGcloudArgs("projects/p/keys/k"), /not a CryptoKeyVersion resource name/);
+});
+
+test("statusListBit is bounded to the key-version region: 63 is the last usable bit, 64 is reserved zero and refused", () => {
+  assert.equal(parseKeyRegistry(registryOf(entry({ statusListBit: 63 })))[0].statusListBit, 63);
+  assert.throws(() => parseKeyRegistry(registryOf(entry({ statusListBit: 64 }))), /statusListBit/);
+  assert.equal(KEY_VERSION_REGION_END, 64);
+});

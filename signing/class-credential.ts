@@ -54,6 +54,7 @@ import { fileURLToPath } from "node:url";
 
 import { PRODUCTION_CONTEXTS, ISSUER_DID } from "./map-credential.ts";
 import { statusListEntry } from "./status-list.ts";
+import type { KeyEntry } from "../keys/registry.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "..");
@@ -114,7 +115,7 @@ function assertRegistered(rec: BadgeRecord): BadgeRecord {
  *  come from the registry rather than the caller, so a caller cannot inject
  *  text into a signed artifact.
  */
-export function buildClassCredential(rec: BadgeRecord, network: string): unknown {
+export function buildClassCredential(rec: BadgeRecord, network: string, key: KeyEntry): unknown {
   const badge = assertRegistered(rec);
   const { course_id: courseId, slt_hash: sltHash } = badge;
   const courseTitle = badge.course_title;
@@ -174,6 +175,6 @@ export function buildClassCredential(rec: BadgeRecord, network: string): unknown
     ],
     // Key-epoch suspension signal — the kill-switch covers definitions as well
     // as assertions: one bit flip disowns both.
-    credentialStatus: statusListEntry(),
+    credentialStatus: statusListEntry(key),
   };
 }

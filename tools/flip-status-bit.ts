@@ -17,7 +17,7 @@
 //     <key-epoch>  the committed list to flip, e.g. key-epoch-2026-07
 //                  (reads status/<key-epoch>.json)
 //     <bit-index>  the key version's registry position (0..63). Must be a
-//                  position registered in KEY_VERSION_POSITIONS — flipping an
+//                  position registered in keys/registry.json — flipping an
 //                  unregistered or reserved-zero (64+) position is refused.
 //     <purpose>    compromised-key  set the bit 0 -> 1: suspend EVERY
 //                                   credential signed under that key version
@@ -31,9 +31,9 @@
 //
 // Operational context: the key-compromise runbook (private `andamio-ops` repo,
 // `runbooks/credential-badges/`) is the procedure this tool serves. Bit
-// semantics: one bit per signing key
-// version, bit 0 = key-2026-07; flipping bit 0 suspends every credential
-// signed under key-2026-07 — including the flagship badge — at once.
+// semantics: one bit per signing key version. The key version that owns a bit
+// is the keys/registry.json entry listing that status list and bit; flipping a
+// key's bit suspends every credential signed under that key at once.
 //
 // Dependency-free (node builtins via status-list.ts) and CODEOWNERS-gated;
 // tools/flip-status-bit.test.ts covers it hermetically in the no-install CI
@@ -44,10 +44,12 @@ import { createHash } from "node:crypto";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { KEY_VERSION_REGION_END, loadKeyRegistry } from "../keys/registry.ts";
 import {
-  KEY_VERSION_POSITIONS,
   SUSPENDED_KEY_VERSION_POSITIONS,
   STATUS_LIST_BIT_LENGTH,
+  suspendedPositionsFor,
+  type SuspendedState,
   decodeStatusList,
   encodeStatusList,
   statusBitAt,
@@ -59,7 +61,6 @@ export const STATUS_HOST = "https://credentials.andamio.io";
 
 /** Positions 0..63 are the key-version region; 64+ is reserved
  *  zero forever. The kill-switch only ever operates inside the region. */
-export const KEY_VERSION_REGION_END = 64;
 
 export const FLIP_PURPOSES = ["compromised-key", "restore"] as const;
 export type FlipPurpose = (typeof FLIP_PURPOSES)[number];
@@ -96,7 +97,7 @@ export function flipBitInBitstring(bits: Uint8Array, index: number): Uint8Array 
 /** Registry lookup: which key version owns this bit position? Refuses
  *  positions outside the key-version region or absent from the registry —
  *  the kill-switch flips key versions, never arbitrary bits. */
-export function keyVersionAtPosition(bitIndex: number): string {
+export function keyVersionAtPosition(bitIndex: number, keyEpoch: string): string {
   if (!Number.isInteger(bitIndex)) {
     throw new Error(`bit index is not an integer: ${bitIndex}`);
   }
@@ -110,15 +111,16 @@ export function keyVersionAtPosition(bitIndex: number): string {
       `bit index ${bitIndex} is in the reserved-zero region (${KEY_VERSION_REGION_END}..${STATUS_LIST_BIT_LENGTH - 1} are reserved zero forever; key versions live at 0..${KEY_VERSION_REGION_END - 1})`,
     );
   }
-  const entry = Object.entries(KEY_VERSION_POSITIONS).find(
-    ([, pos]) => pos === bitIndex,
+  const statusListFile = `status/${keyEpoch}.json`;
+  const entry = loadKeyRegistry().find(
+    (k) => k.statusListFile === statusListFile && k.statusListBit === bitIndex,
   );
   if (!entry) {
     throw new Error(
-      `bit index ${bitIndex} is not a registered key-version position (registry: ${JSON.stringify(KEY_VERSION_POSITIONS)})`,
+      `bit index ${bitIndex} of ${statusListFile} is not a registered key-version position (keys/registry.json)`,
     );
   }
-  return entry[0];
+  return entry.fragment;
 }
 
 /** Derive the flipped UNSIGNED payload from the committed signed list.
@@ -140,8 +142,6 @@ export function prepareFlip(
       `key epoch "${keyEpoch}" does not look like key-epoch-YYYY-MM`,
     );
   }
-  const keyVersion = keyVersionAtPosition(bitIndex);
-
   const committed = JSON.parse(Buffer.from(committedBytes).toString("utf8"));
   const expectedId = `${STATUS_HOST}/status/${keyEpoch}.json`;
   if (committed.id !== expectedId) {
@@ -149,6 +149,7 @@ export function prepareFlip(
       `committed list id mismatch: ${committed.id} (expected ${expectedId})`,
     );
   }
+  const keyVersion = keyVersionAtPosition(bitIndex, keyEpoch);
   if (committed.credentialSubject?.statusPurpose !== "suspension") {
     throw new Error(
       `committed list statusPurpose is ${JSON.stringify(committed.credentialSubject?.statusPurpose)}, expected "suspension"`,
@@ -205,20 +206,30 @@ export function serializePayload(unsigned: unknown): string {
   return JSON.stringify(unsigned, null, 2) + "\n";
 }
 
-/** The updated SUSPENDED_KEY_VERSION_POSITIONS the flip PR must commit —
- *  the builder + CI read suspension state from that constant, so the flip
- *  lands in code, not just in the regenerated artifact. */
-export function nextSuspendedPositions(result: FlipResult): number[] {
-  const current = new Set(SUSPENDED_KEY_VERSION_POSITIONS);
+/** The updated SUSPENDED_KEY_VERSION_POSITIONS the flip PR must commit — keyed
+ *  by status-list file. Only this flip's list changes; other lists' entries are
+ *  carried over, and an emptied list has no entry. The builder + CI read
+ *  suspension state from that constant, so the flip lands in code. */
+export function nextSuspendedState(
+  result: FlipResult,
+  state: SuspendedState = SUSPENDED_KEY_VERSION_POSITIONS,
+): Record<string, number[]> {
+  const file = `status/${result.keyEpoch}.json`;
+  const current = new Set(suspendedPositionsFor(file, state));
   if (result.purpose === "compromised-key") current.add(result.bitIndex);
   else current.delete(result.bitIndex);
-  return [...current].sort((a, b) => a - b);
+  const next: Record<string, number[]> = {};
+  for (const [f, positions] of Object.entries(state)) {
+    if (f !== file && positions.length) next[f] = [...positions];
+  }
+  if (current.size) next[file] = [...current].sort((a, b) => a - b);
+  return Object.fromEntries(Object.entries(next).sort(([a], [b]) => a.localeCompare(b)));
 }
 
 /** The operator's next steps. This tool prepares; the OPERATOR signs — via
  *  the hardened sign-status-list.ts path, never any other way. */
 export function renderNextSteps(result: FlipResult): string {
-  const positions = JSON.stringify(nextSuspendedPositions(result));
+  const suspended = JSON.stringify(nextSuspendedState(result));
   const state = result.after === 1 ? "1 (SUSPENDED)" : "0 (fresh)";
   return `\
 FLIP PREPARED — NOTHING IS SIGNED AND NOTHING IS LIVE YET.
@@ -235,7 +246,7 @@ is the full runbook — cache windows, cross-verifier reads, DID-doc response):
   1. Record the flip in code — the builder and CI read suspension state from
      the committed constant, so the flip is a reviewed code change:
        signing/status-list.ts:
-         export const SUSPENDED_KEY_VERSION_POSITIONS: readonly number[] = ${positions};
+         export const SUSPENDED_KEY_VERSION_POSITIONS: Readonly<Record<string, readonly number[]>> = ${suspended};
 
   2. Re-sign through the hardened path (context-cache clear -> live anchor
      gate -> live-DID key pin -> exactly ONE KMS call -> atomic write). This

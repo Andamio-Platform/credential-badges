@@ -49,6 +49,12 @@ import jsigs from "jsonld-signatures";
 
 import { checkAnchor } from "./check-anchor.ts";
 import { makeCheckStatus } from "./check-status.ts";
+import {
+  activeKeyFromEnv,
+  kmsGcloudArgs,
+  verificationMethodId,
+  type KeyEntry,
+} from "../keys/registry.ts";
 import { isKnownUrnIdDataModelError } from "./issue-error.ts";
 import { mapCredential } from "./map-credential.ts";
 import {
@@ -60,28 +66,11 @@ import {
 import {
   rawPublicKeyToMultibase,
   spkiPemToRawPublicKey,
-  KMS_GET_PUBKEY_ARGS,
 } from "../tools/gen-did-json.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(HERE, "out");
 
-export const VERIFICATION_METHOD_ID = `${ISSUER_DID}#key-2026-07`;
-
-const KMS_SIGN_ARGS = [
-  "kms",
-  "asymmetric-sign",
-  "--version",
-  "1",
-  "--key",
-  "vc-sign-ed25519",
-  "--keyring",
-  "credential-badges-issuer",
-  "--location",
-  "us-central1",
-  "--project",
-  "andamio-credentials",
-];
 
 interface RawSigner {
   id: string;
@@ -94,9 +83,10 @@ interface RawSigner {
 let signerInvocations = 0;
 let kmsCalls = 0;
 
-export function makeKmsSigner(): RawSigner {
+export function makeKmsSigner(key: KeyEntry): RawSigner {
+  const signArgs = kmsGcloudArgs(key.kmsKeyVersionName).sign;
   return {
-    id: VERIFICATION_METHOD_ID,
+    id: verificationMethodId(key),
     algorithm: "Ed25519",
     async sign({ data }: { data: Uint8Array }): Promise<Uint8Array> {
       signerInvocations += 1;
@@ -104,7 +94,7 @@ export function makeKmsSigner(): RawSigner {
       const sigFile = path.join(OUT, "kms-sign-output.sig");
       await fs.writeFile(inFile, Buffer.from(data));
       execFileSync("gcloud", [
-        ...KMS_SIGN_ARGS,
+        ...signArgs,
         "--input-file",
         inFile,
         "--signature-file",
@@ -161,18 +151,19 @@ export function makeLocalSigner(): { signer: RawSigner; overrides: Record<string
 
 // Exported for sign-status-list.ts (Rung 8.3), which runs the same pin before
 // its one KMS call.
-export async function assertKmsKeyPinnedToLiveDid(): Promise<void> {
-  const pem = execFileSync("gcloud", KMS_GET_PUBKEY_ARGS, { encoding: "utf8" });
+export async function assertKmsKeyPinnedToLiveDid(key: KeyEntry): Promise<void> {
+  const vmId = verificationMethodId(key);
+  const pem = execFileSync("gcloud", kmsGcloudArgs(key.kmsKeyVersionName).getPublicKey, { encoding: "utf8" });
   const kmsMultibase = rawPublicKeyToMultibase(spkiPemToRawPublicKey(pem));
   // fetchLiveDidDocument NEVER reads the disk cache (finding 2): this pin is
   // against the network's current did.json on every run.
   const didDoc = await fetchLiveDidDocument();
   const vm = (didDoc.verificationMethod ?? []).find(
-    (m: any) => m.id === VERIFICATION_METHOD_ID,
+    (m: any) => m.id === vmId,
   );
   if (!vm) {
     throw new Error(
-      `live did.json has no verificationMethod ${VERIFICATION_METHOD_ID} — refusing to sign`,
+      `live did.json has no verificationMethod ${vmId} — refusing to sign`,
     );
   }
   if (vm.publicKeyMultibase !== kmsMultibase) {
@@ -180,7 +171,7 @@ export async function assertKmsKeyPinnedToLiveDid(): Promise<void> {
       `KMS public key ${kmsMultibase} != live did.json pin ${vm.publicKeyMultibase} — refusing to sign`,
     );
   }
-  console.log(`key pin OK: KMS v1 == live did.json ${VERIFICATION_METHOD_ID} (${kmsMultibase})`);
+  console.log(`key pin OK: KMS ${key.kmsKeyVersionName} == live did.json ${vmId} (${kmsMultibase})`);
 }
 
 export async function issueWith(
@@ -267,6 +258,10 @@ async function main() {
     process.exit(2);
   }
 
+  // The signing key comes from configuration in every mode: the registry
+  // entry names the fragment, status list and bit the emitted credential uses.
+  const key = activeKeyFromEnv();
+
   // kms runs start from a provably empty context cache (finding 2): every
   // document canonicalized or verified against comes fresh off the network.
   if (mode === "kms") {
@@ -281,7 +276,7 @@ async function main() {
     `anchor gate PASSED: ${anchor.courseId}.${anchor.sltHash} claimed by ${anchor.alias} in tx ${anchor.claimTxHash} (slot ${anchor.slot}; ${anchor.slts.length} SLT texts hash-verified)`,
   );
 
-  const credential = mapCredential(anchor);
+  const credential = mapCredential(anchor, key);
   await fs.mkdir(OUT, { recursive: true });
 
   if (mode === "local") {
@@ -293,7 +288,7 @@ async function main() {
     credential.issuer = { ...credential.issuer, id: signer.id.split("#")[0] };
     const signed = await issueWith(credential, signer, loader, anchor.blockTime);
     console.log(`signer seam invocations: ${signerInvocations}`);
-    await verifyWith(signed, loader, makeCheckStatus());
+    await verifyWith(signed, loader, makeCheckStatus(key));
     assertSignedExactlyOnce("local");
     const outFile = path.join(OUT, "credential-local.json");
     await writeArtifactAtomically(outFile, JSON.stringify(signed, null, 2) + "\n");
@@ -303,12 +298,12 @@ async function main() {
   }
 
   // kms mode
-  await assertKmsKeyPinnedToLiveDid();
+  await assertKmsKeyPinnedToLiveDid(key);
   const loader = makeDocumentLoader();
-  const signer = makeKmsSigner();
+  const signer = makeKmsSigner(key);
   const signed = await issueWith(credential, signer, loader, anchor.blockTime);
   console.log(`KMS asymmetric-sign calls: ${kmsCalls}`);
-  await verifyWith(signed, loader, makeCheckStatus());
+  await verifyWith(signed, loader, makeCheckStatus(key));
   assertSignedExactlyOnce("kms");
 
   // 1EdTech OB3 Plain-JSON schema requires proof in array form.

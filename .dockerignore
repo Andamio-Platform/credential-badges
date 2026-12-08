@@ -6,8 +6,8 @@
 #   - the static host (`Dockerfile`)        -> context/ issuer/ badges/ .well-known/ nginx/ README.md
 #   - the on-demand render (`service/Dockerfile`) -> service/ generator/ badges/
 #   - the OB3 issuer (`issuer-service/Dockerfile`) -> issuer-service/ context/
-#     .well-known/ status/ generator/credentials.json tools/gen-did-json.ts
-# so service/, generator/, issuer-service/ and the one tools/ file are
+#     .well-known/ status/ generator/credentials.json tools/gen-did-json.ts keys/
+# so service/, generator/, issuer-service/, keys/ and the one tools/ file are
 # re-included for those builds. All are public source; each Dockerfile still
 # COPYs only its explicit paths. issuer-service/node_modules stays excluded —
 # the image runs its own `npm ci` from the lockfile.
@@ -38,3 +38,5 @@
 issuer-service/node_modules
 issuer-service/node_modules/**
 !tools/gen-did-json.ts
+!keys/
+!keys/**

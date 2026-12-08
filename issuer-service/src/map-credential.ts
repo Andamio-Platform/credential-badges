@@ -13,6 +13,7 @@
 
 import type { Anchor } from "./anchor.ts";
 import { statusListEntry } from "./status-list.ts";
+import type { KeyEntry } from "../../keys/registry.ts";
 import { ISSUER_DID } from "./config.ts";
 
 export const PRODUCTION_CONTEXTS = [
@@ -21,7 +22,7 @@ export const PRODUCTION_CONTEXTS = [
   "https://credentials.andamio.io/context/v1.jsonld",
 ] as const;
 
-export function mapCredential(anchor: Anchor): any {
+export function mapCredential(anchor: Anchor, key: KeyEntry): any {
   const {
     network,
     courseId,
@@ -92,6 +93,6 @@ export function mapCredential(anchor: Anchor): any {
     // Key-epoch suspension signal. The chain stays authoritative
     // for per-credential state; this bit says only "signing key version
     // fresh / not fresh".
-    credentialStatus: statusListEntry(),
+    credentialStatus: statusListEntry(key),
   };
 }

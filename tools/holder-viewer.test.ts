@@ -33,7 +33,6 @@ import {
   BADGE_STATES,
   VERDICTS,
   VERDICT_COPY,
-  KEY_EPOCH_INDEX,
 } from "../badges/_holder.js";
 
 const STEM = "ae192632aabe00ed2042eaef596bc15f3887fa32e75e8f9b8fa516df"
@@ -61,8 +60,12 @@ function res(body: unknown, { ok = true, status = 200 } = {}) {
   return { ok, status, json: async () => body };
 }
 
+const STATUS_2026_07 = "https://credentials.andamio.io/status/key-epoch-2026-07.json";
 const REGISTRY = {
-  [STEM]: { course_title: "Andamio", module_title: "Flagship module", signed: true },
+  [STEM]: {
+    course_title: "Andamio", module_title: "Flagship module", signed: true,
+    statusListCredential: STATUS_2026_07, statusListIndex: 0,
+  },
   [OTHER]: { course_title: "Join Cardano XP", module_title: "Find a bug", signed: false },
 };
 
@@ -114,7 +117,7 @@ test("parsePath rejects malformed paths", () => {
 
 test("statusBitAt reads the real committed list as NOT suspended", async () => {
   const bits = await decodeStatusList(REAL_ENCODED);
-  assert.equal(statusBitAt(bits, KEY_EPOCH_INDEX), 0);
+  assert.equal(statusBitAt(bits, REGISTRY[STEM].statusListIndex), 0);
 });
 
 test("decodeStatusList round-trips a synthetically SUSPENDED list (bit 0 = MSB)", async () => {
@@ -151,7 +154,7 @@ test("buildViewModel intersects with registry and folds in state", () => {
   const badges = buildViewModel({
     holderState: holderState([STEM, OTHER, "deadbeef".repeat(7) + "." + "0".repeat(64)]),
     registry: REGISTRY,
-    keyEpochSuspended: false,
+    suspendedFor: () => false,
     arrivedStem: OTHER,
   });
   assert.equal(badges.length, 2, "unknown-to-registry stem omitted");
@@ -168,19 +171,19 @@ test("buildViewModel marks title-only from the design, never from matching title
     [STEM]: { course_title: "Same", module_title: "Same", signed: true, design: "title-only" },
     [OTHER]: { course_title: "Same", module_title: "Same", signed: false },
   };
-  const badges = buildViewModel({ holderState: holderState([STEM, OTHER]), registry, keyEpochSuspended: false, arrivedStem: null });
+  const badges = buildViewModel({ holderState: holderState([STEM, OTHER]), registry, suspendedFor: () => false, arrivedStem: null });
   assert.equal(badges.find((b) => b.stem === STEM)!.titleOnly, true, "design title-only");
   assert.equal(badges.find((b) => b.stem === OTHER)!.titleOnly, false, "no design: two titles kept");
 });
 
 test("buildViewModel marks signed badges suspended / indeterminate correctly", () => {
-  const suspended = buildViewModel({ holderState: holderState([STEM]), registry: REGISTRY, keyEpochSuspended: true, arrivedStem: null });
+  const suspended = buildViewModel({ holderState: holderState([STEM]), registry: REGISTRY, suspendedFor: () => true, arrivedStem: null });
   assert.equal(suspended[0].state, BADGE_STATES.SUSPENDED, "signed + key-epoch set -> suspended");
-  const unknown = buildViewModel({ holderState: holderState([STEM]), registry: REGISTRY, keyEpochSuspended: null, arrivedStem: null });
+  const unknown = buildViewModel({ holderState: holderState([STEM]), registry: REGISTRY, suspendedFor: () => null, arrivedStem: null });
   assert.equal(unknown[0].state, BADGE_STATES.INDETERMINATE,
     "signed + status unavailable -> indeterminate, never silent ok");
   // an UNSIGNED badge is anchored regardless of the key-epoch bit
-  const unsigned = buildViewModel({ holderState: holderState([OTHER]), registry: REGISTRY, keyEpochSuspended: true, arrivedStem: null });
+  const unsigned = buildViewModel({ holderState: holderState([OTHER]), registry: REGISTRY, suspendedFor: () => true, arrivedStem: null });
   assert.equal(unsigned[0].state, BADGE_STATES.ANCHORED);
 });
 
@@ -284,14 +287,14 @@ test("loadHolderView failure return always carries alias (no 'undefined' heading
 });
 
 test("buildViewModel dedupes a repeated stem", () => {
-  const badges = buildViewModel({ holderState: holderState([STEM, STEM, OTHER]), registry: REGISTRY, keyEpochSuspended: false, arrivedStem: null });
+  const badges = buildViewModel({ holderState: holderState([STEM, STEM, OTHER]), registry: REGISTRY, suspendedFor: () => false, arrivedStem: null });
   assert.equal(badges.length, 2, "duplicate claimed stem collapses to one badge");
 });
 
 test("buildViewModel treats a non-boolean suspension as 'indeterminate', never a pass", () => {
   // A future refactor passing undefined instead of null must NOT fabricate a
   // signature-present-and-unsuspended reading.
-  const badges = buildViewModel({ holderState: holderState([STEM]), registry: REGISTRY, keyEpochSuspended: undefined, arrivedStem: null });
+  const badges = buildViewModel({ holderState: holderState([STEM]), registry: REGISTRY, suspendedFor: () => undefined, arrivedStem: null });
   assert.equal(badges[0].state, BADGE_STATES.INDETERMINATE);
 });
 
@@ -300,13 +303,13 @@ test("buildViewModel treats a non-boolean suspension as 'indeterminate', never a
 test("arrivalVerdict: held badge -> the badge's own state", () => {
   const v = arrivalVerdict({
     ok: true, holderState: holderState([STEM, OTHER]), arrivedStem: OTHER,
-    registry: REGISTRY, keyEpochSuspended: false,
+    registry: REGISTRY, suspendedFor: () => false,
   });
   assert.deepEqual(v, { state: BADGE_STATES.ANCHORED, stem: OTHER });
 
   const signedV = arrivalVerdict({
     ok: true, holderState: holderState([STEM]), arrivedStem: STEM,
-    registry: REGISTRY, keyEpochSuspended: false,
+    registry: REGISTRY, suspendedFor: () => false,
   });
   assert.equal(signedV.state, BADGE_STATES.SIGNATURE_UNAVAILABLE);
 });
@@ -316,13 +319,13 @@ test("arrivalVerdict: NOT-FOUND is the whole point — the holder does not hold 
   // vanished from an unordered list, which a reader scans as confirmation.
   const v = arrivalVerdict({
     ok: true, holderState: holderState([OTHER]), arrivedStem: STEM,
-    registry: REGISTRY, keyEpochSuspended: false,
+    registry: REGISTRY, suspendedFor: () => false,
   });
   assert.deepEqual(v, { state: VERDICTS.NOT_FOUND, stem: STEM });
 
   const empty = arrivalVerdict({
     ok: true, holderState: holderState([]), arrivedStem: STEM,
-    registry: REGISTRY, keyEpochSuspended: false,
+    registry: REGISTRY, suspendedFor: () => false,
   });
   assert.equal(empty.state, VERDICTS.NOT_FOUND, "a holder with no badges is still a not-found answer");
 });
@@ -334,7 +337,7 @@ test("arrivalVerdict is derived from on-chain state, NOT the registry", () => {
   const UNREGISTERED = "aa".repeat(28) + "." + "bb".repeat(32);
   const v = arrivalVerdict({
     ok: true, holderState: holderState([UNREGISTERED]), arrivedStem: UNREGISTERED,
-    registry: REGISTRY, keyEpochSuspended: false,
+    registry: REGISTRY, suspendedFor: () => false,
   });
   assert.equal(v.state, BADGE_STATES.ANCHORED,
     "held-but-unregistered is anchored, never not-found");
@@ -365,7 +368,7 @@ test("arrivalVerdict NEVER returns revoked-signal, for any input", () => {
       for (const keyEpochSuspended of [true, false, null]) {
         const v = arrivalVerdict({
           ok, holderState: holderState_ as any, arrivedStem: STEM,
-          registry: REGISTRY, keyEpochSuspended,
+          registry: REGISTRY, suspendedFor: () => keyEpochSuspended,
         });
         assert.ok(Object.values(VERDICTS).includes(v.state), `unknown verdict "${v.state}"`);
         assert.ok(!/revok/i.test(v.state), "absence must never be reported as revoked");
@@ -412,14 +415,14 @@ test("courseOwners maps course_id -> owner and drops unusable rows", () => {
 test("buildViewModel folds in the course owner and omits it when unknown", () => {
   const withOwners = buildViewModel({
     holderState: holderState([STEM, OTHER]), registry: REGISTRY,
-    keyEpochSuspended: false, arrivedStem: null, owners: courseOwners(COMPLETED),
+    suspendedFor: () => false, arrivedStem: null, owners: courseOwners(COMPLETED),
   });
   assert.equal(withOwners.find((b) => b.stem === STEM)!.courseOwner, "james");
   assert.equal(withOwners.find((b) => b.stem === STEM)!.courseId, STEM.split(".")[0]);
 
   const without = buildViewModel({
     holderState: holderState([STEM]), registry: REGISTRY,
-    keyEpochSuspended: false, arrivedStem: null,
+    suspendedFor: () => false, arrivedStem: null,
   });
   assert.equal(without[0].courseOwner, null, "omitted, never blank-filled or guessed");
 });
@@ -437,4 +440,97 @@ test("the course-owner read is SOFT — its failure never downgrades the view", 
     assert.equal(view.badges.find((b: any) => b.stem === STEM).courseOwner, null,
       "no owner rendered rather than a wrong one");
   }
+});
+
+
+// --- Each signed badge is judged by the status list and bit it names ---
+
+const STATUS_2026_08 = "https://credentials.andamio.io/status/key-epoch-2026-08.json";
+
+/** A list whose only set bit is `bit` (MSB-first), encoded like the served lists. */
+async function listWithBitSet(bit: number): Promise<string> {
+  const buf = new Uint8Array(16);
+  buf[bit >>> 3] |= 0b1000_0000 >>> (bit & 0b111);
+  return encodeList(buf);
+}
+
+test("each signed badge is judged by its OWN list and index, not a shared constant", async () => {
+  const cleared = REAL_ENCODED; // key-epoch-2026-07: bit 0 clear
+  const registry = {
+    [STEM]: { course_title: "A", module_title: "On 2026-07", signed: true, statusListCredential: STATUS_2026_07, statusListIndex: 0 },
+    [OTHER]: { course_title: "B", module_title: "On 2026-08", signed: true, statusListCredential: STATUS_2026_08, statusListIndex: 1 },
+  };
+  const view = await loadHolderView({
+    stem: STEM, alias: "james", origin: "https://credentials.andamio.io",
+    fetchImpl: stubFetch({
+      registry: () => res(registry),
+      state: () => res(holderState([STEM, OTHER])),
+      status: () => res({ credentialSubject: { encodedList: cleared } }),
+    }),
+  });
+  assert.equal(view.ok, true);
+  const by = Object.fromEntries(view.badges.map((b: any) => [b.stem, b.state]));
+  assert.equal(by[STEM], BADGE_STATES.SIGNATURE_UNAVAILABLE, "2026-07 list clear -> not suspended");
+  assert.equal(by[OTHER], BADGE_STATES.SIGNATURE_UNAVAILABLE, "bit 1 of the 2026-08 list is clear too");
+
+});
+
+test("a signed badge whose list is suspended at its own index is SUSPENDED; the other list's badge is not", async () => {
+  const suspended08 = await listWithBitSet(1);
+  const registry = {
+    [STEM]: { course_title: "A", module_title: "A", signed: true, statusListCredential: STATUS_2026_07, statusListIndex: 0 },
+    [OTHER]: { course_title: "B", module_title: "B", signed: true, statusListCredential: STATUS_2026_08, statusListIndex: 1 },
+  };
+  const view = await loadHolderView({
+    stem: OTHER, alias: "james", origin: "https://credentials.andamio.io",
+    fetchImpl: async (url: string) => {
+      if (url.includes("/courses/completed")) return res(COMPLETED);
+      if (url.includes("/holder-api/")) return res(holderState([STEM, OTHER]));
+      if (url.includes("/_registry.json")) return res(registry);
+      if (url.includes("key-epoch-2026-08")) return res({ credentialSubject: { encodedList: suspended08 } });
+      if (url.includes("key-epoch-2026-07")) return res({ credentialSubject: { encodedList: REAL_ENCODED } });
+      throw new Error(`unexpected fetch ${url}`);
+    },
+  });
+  assert.equal(view.ok, true);
+  const by = Object.fromEntries(view.badges.map((b: any) => [b.stem, b.state]));
+  assert.equal(by[OTHER], BADGE_STATES.SUSPENDED, "its own list's bit 1 is set");
+  assert.equal(by[STEM], BADGE_STATES.SIGNATURE_UNAVAILABLE, "its own list's bit 0 is clear");
+  assert.equal(view.verdict.state, BADGE_STATES.SUSPENDED, "the arrived badge follows its own list");
+});
+
+test("each distinct status list is fetched exactly once, however many badges name it", async () => {
+  const registry = {
+    [STEM]: { course_title: "A", module_title: "A", signed: true, statusListCredential: STATUS_2026_07, statusListIndex: 0 },
+    [OTHER]: { course_title: "B", module_title: "B", signed: true, statusListCredential: STATUS_2026_07, statusListIndex: 0 },
+  };
+  let listFetches = 0;
+  await loadHolderView({
+    stem: STEM, alias: "james", origin: "https://credentials.andamio.io",
+    fetchImpl: stubFetch({
+      registry: () => res(registry),
+      state: () => res(holderState([STEM, OTHER])),
+      status: () => { listFetches += 1; return res({ credentialSubject: { encodedList: REAL_ENCODED } }); },
+    }),
+  });
+  assert.equal(listFetches, 1);
+});
+
+test("a signed badge with no status fields, or a list that fails, is INDETERMINATE, never a pass", async () => {
+  const registry = {
+    [STEM]: { course_title: "A", module_title: "A", signed: true },
+    [OTHER]: { course_title: "B", module_title: "B", signed: true, statusListCredential: STATUS_2026_08, statusListIndex: 1 },
+  };
+  const view = await loadHolderView({
+    stem: STEM, alias: "james", origin: "https://credentials.andamio.io",
+    fetchImpl: stubFetch({
+      registry: () => res(registry),
+      state: () => res(holderState([STEM, OTHER])),
+      status: () => res(null, { ok: false, status: 500 }),
+    }),
+  });
+  assert.equal(view.ok, true);
+  const by = Object.fromEntries(view.badges.map((b: any) => [b.stem, b.state]));
+  assert.equal(by[STEM], BADGE_STATES.INDETERMINATE, "no status fields -> indeterminate");
+  assert.equal(by[OTHER], BADGE_STATES.INDETERMINATE, "its list failed -> indeterminate");
 });

@@ -4,10 +4,10 @@
 // the signing identity it is configured with is provably the identity the world
 // resolves:
 //
-//   1. ACTIVE KEY VERSION IS IN THE REGISTRY: the active key version must
-//      have a bit position in the compiled-in key-version registry —
-//      otherwise the emitted credentialStatus.statusListIndex would be a
-//      silent semantic error; this check makes it a loud startup failure.
+//   1. ACTIVE KEY IS FROM THE REGISTRY: the signing key is the keys/registry.json
+//      entry for KMS_KEY_VERSION_NAME (the loader refuses unknown names before
+//      this check runs), so its fragment, status-list URL and bit are the
+//      registry's, never a second copy.
 //   2. LIVE did.json CARRIES THE ACTIVE KEY: fetch the live
 //      https://credentials.andamio.io/.well-known/did.json with bounded
 //      retry (5 attempts, exponential backoff, ~50s total). The active
@@ -31,11 +31,15 @@
 //      bundled committed context (signing under a drifted context produces
 //      signatures third parties cannot reproduce). Same bounded retry, same
 //      bundled fallback semantics, same 4xx-is-drift classification.
-//   5. STATUS-LIST LIVENESS + ACTIVE-KEY FRESHNESS (tier-2 review F2): the
-//      third lockstep artifact. The live status/key-epoch list must equal the
-//      bundled committed copy (same retry / fallback / 4xx-is-drift
-//      classification), AND the active key version's own status bit must be 0
-//      (fresh) — a suspended signing key must never boot a signer.
+//   5. ACTIVE-KEY STATUS LIST (tier-2 review F2, D3): only the ACTIVE key's
+//      status list is checked, never another key's. The live list must equal
+//      the bundled copy in every field except `proof` (same retry / fallback /
+//      4xx-is-drift classification). Its proof must name a verification method
+//      the did.json just verified publishes, so a re-signing by a retired or
+//      unknown key cannot change what boots. The active key's own bit must be 0
+//      (fresh): a suspended signing key must never boot a signer.
+//      The proof must also verify cryptographically against that did.json.
+//      Re-signing a list never blocks boot; changing any other field does.
 //
 // The check returns the VERIFIED did.json document, which becomes the closed
 // document loader's boot-pinned did:web resolution for the life of the
@@ -49,32 +53,63 @@ import {
   DID_JSON_URL,
   ANDAMIO_CONTEXT_URL,
 } from "./config.ts";
+import { decodeStatusList, statusBitAt } from "./status-list.ts";
+import { loadCommittedAndamioContext, makeDocumentLoader } from "./document-loader.ts";
+import { verifyWith } from "./issue.ts";
 import {
-  ACTIVE_KEY_VERSION,
-  ACTIVE_KEY_STATUS_INDEX,
-  KEY_VERSION_POSITIONS,
-  STATUS_LIST_URL,
-  decodeStatusList,
-  statusBitAt,
-} from "./status-list.ts";
-import { loadCommittedAndamioContext } from "./document-loader.ts";
+  statusListUrl,
+  verificationMethodId,
+  type KeyEntry,
+} from "../../keys/registry.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // Dockerfile bakes the repo's committed .well-known/did.json at the same
 // relative location as in the repo checkout.
 const BUNDLED_DID_FILE = path.join(HERE, "..", "..", ".well-known", "did.json");
-// The committed key-epoch status list — the same bytes the static host serves.
-const BUNDLED_STATUS_FILE = path.join(
-  HERE, "..", "..", "status", "key-epoch-2026-07.json",
-);
+// The repo root, where the registry's status-list files live (the same bytes
+// the static host serves).
+const REPO_ROOT = path.join(HERE, "..", "..");
 
 export const RETRY_DELAYS_MS = [200, 1_000, 5_000, 15_000, 30_000];
 
 export class DriftError extends Error {}
 
+/** Deterministic JSON: object keys sorted at every depth, so two equal documents
+ *  compare equal whatever order a server serialized them in. */
+function canonicalJson(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(canonicalJson).join(",")}]`;
+  if (v !== null && typeof v === "object") {
+    const keys = Object.keys(v as object).sort();
+    return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson((v as any)[k])}`).join(",")}}`;
+  }
+  return JSON.stringify(v);
+}
+
+/** Everything in a status list except its proof must match the bundled copy. */
+function sameListIgnoringProof(live: any, bundled: any): boolean {
+  const strip = ({ proof: _proof, ...rest }: any) => rest;
+  return canonicalJson(strip(live)) === canonicalJson(strip(bundled));
+}
+
+/** Every proof on the list must name a verification method the did.json publishes. */
+function assertProofKeysPublished(list: any, didDoc: any, url: string): void {
+  const proofs = Array.isArray(list?.proof) ? list.proof : list?.proof ? [list.proof] : [];
+  if (proofs.length === 0) {
+    throw new DriftError(`status list ${url} carries no proof — refusing to serve signing endpoints`);
+  }
+  const published = new Set((didDoc?.verificationMethod ?? []).map((m: any) => m.id));
+  for (const p of proofs) {
+    if (!published.has(p?.verificationMethod)) {
+      throw new DriftError(
+        `status list ${url} proof verificationMethod ${p?.verificationMethod} is not published in the verified did.json — refusing to serve signing endpoints`,
+      );
+    }
+  }
+}
+
 export interface DriftCheckDeps {
-  /** The active verificationMethod id (fixed server-side constant). */
-  verificationMethodId: string;
+  /** The active signing key: its registry entry (fragment, status list, bit). */
+  key: KeyEntry;
   /** The signer's own public key, multibase — KMS getPublicKey in production,
    *  the ephemeral key in ephemeral mode. */
   getOwnPublicKeyMultibase(): Promise<string>;
@@ -151,13 +186,9 @@ export async function runStartupDriftCheck(deps: DriftCheckDeps): Promise<{
   const log = deps.log ?? ((m) => console.error(m));
   const fetchImpl = deps.fetchImpl ?? fetch;
   const delays = deps.retryDelaysMs ?? RETRY_DELAYS_MS;
-
-  // 1. Active key version is in the compiled-in registry.
-  if (!(ACTIVE_KEY_VERSION in KEY_VERSION_POSITIONS)) {
-    throw new DriftError(
-      `active key version ${ACTIVE_KEY_VERSION} has no bit position in the key-version registry — refusing to start`,
-    );
-  }
+  const { key } = deps;
+  const vmId = verificationMethodId(key);
+  const STATUS_LIST_URL = statusListUrl(key);
 
   const ownMultibase = await deps.getOwnPublicKeyMultibase();
 
@@ -166,13 +197,13 @@ export async function runStartupDriftCheck(deps: DriftCheckDeps): Promise<{
   let didDocument: any;
   let didSource: "live" | "bundled";
   if (liveDid !== null) {
-    assertKeyPinned(liveDid, deps.verificationMethodId, ownMultibase, "live");
+    assertKeyPinned(liveDid, vmId, ownMultibase, "live");
     didDocument = liveDid;
     didSource = "live";
   } else {
     didDocument =
       deps.bundledDidDocument ?? JSON.parse(readFileSync(BUNDLED_DID_FILE, "utf8"));
-    assertKeyPinned(didDocument, deps.verificationMethodId, ownMultibase, "bundled");
+    assertKeyPinned(didDocument, vmId, ownMultibase, "bundled");
     didSource = "bundled";
     log(
       `startup drift check WARNING: live ${DID_JSON_URL} unreachable — starting against the BUNDLED did.json (lockstep CI artifact). Investigate the static host.`,
@@ -197,19 +228,20 @@ export async function runStartupDriftCheck(deps: DriftCheckDeps): Promise<{
     );
   }
 
-  // 5. Status-list liveness + active-key freshness (tier-2 review F2): the
-  // third lockstep artifact. Live must equal the bundled committed copy, and
-  // the ACTIVE key version's own status bit must read 0 (fresh) — booting a
-  // signer whose key epoch is suspended would emit credentials that every
-  // status-honoring verifier immediately reports suspended.
+  // 5. Active-key status list (tier-2 review F2, D3): only this key's list is
+  // checked. Live must equal the bundled copy except for its proof, its proof
+  // must name a published verification method, and the ACTIVE key's own bit
+  // must read 0 (fresh) — booting a signer whose key epoch is suspended would
+  // emit credentials that every status-honoring verifier immediately reports
+  // suspended.
   const bundledStatus =
-    deps.bundledStatusListCredential ?? JSON.parse(readFileSync(BUNDLED_STATUS_FILE, "utf8"));
+    deps.bundledStatusListCredential ?? JSON.parse(readFileSync(path.join(REPO_ROOT, key.statusListFile), "utf8"));
   const liveStatus = await fetchJsonWithRetry(STATUS_LIST_URL, fetchImpl, delays, log);
   let statusReference: any;
   if (liveStatus !== null) {
-    if (JSON.stringify(liveStatus) !== JSON.stringify(bundledStatus)) {
+    if (!sameListIgnoringProof(liveStatus, bundledStatus)) {
       throw new DriftError(
-        `live ${STATUS_LIST_URL} drifted from the bundled committed status list — refusing to serve signing endpoints (the emitted credentialStatus would point at a list this build does not know)`,
+        `live ${STATUS_LIST_URL} drifted from the bundled committed status list (outside its proof) — refusing to serve signing endpoints (the emitted credentialStatus would point at a list this build does not know)`,
       );
     }
     statusReference = liveStatus;
@@ -219,15 +251,27 @@ export async function runStartupDriftCheck(deps: DriftCheckDeps): Promise<{
       `startup drift check WARNING: live ${STATUS_LIST_URL} unreachable — checking active-key freshness against the BUNDLED committed status list (lockstep CI artifact). Investigate the static host.`,
     );
   }
+  assertProofKeysPublished(statusReference, didDocument, STATUS_LIST_URL);
   const encodedList = statusReference?.credentialSubject?.encodedList;
   if (typeof encodedList !== "string") {
     throw new DriftError(
       `status list ${STATUS_LIST_URL} carries no credentialSubject.encodedList — refusing to serve signing endpoints`,
     );
   }
-  if (statusBitAt(decodeStatusList(encodedList), ACTIVE_KEY_STATUS_INDEX) !== 0) {
+  if (statusBitAt(decodeStatusList(encodedList), key.statusListBit) !== 0) {
     throw new DriftError(
-      `active key version ${ACTIVE_KEY_VERSION} is SUSPENDED (status bit ${ACTIVE_KEY_STATUS_INDEX} = 1 in ${STATUS_LIST_URL}) — refusing to serve signing endpoints (see andamio-ops/runbooks/credential-badges/key-compromise.md)`,
+      `active key ${key.fragment} is SUSPENDED (status bit ${key.statusListBit} = 1 in ${STATUS_LIST_URL}) — refusing to serve signing endpoints (see andamio-ops/runbooks/credential-badges/key-compromise.md)`,
+    );
+  }
+
+  // 6. The reference list's proof must cryptographically verify against the
+  // verified did.json. Naming a published key is not enough: the list must be
+  // genuinely signed by that key's private half.
+  try {
+    await verifyWith(statusReference, makeDocumentLoader({ didDocument }), async () => ({ verified: true }));
+  } catch (e) {
+    throw new DriftError(
+      `status list ${STATUS_LIST_URL} proof does not verify against the verified did.json (${(e as Error).message}) — refusing to serve signing endpoints`,
     );
   }
 

@@ -15,6 +15,10 @@ import { makeDocumentLoader } from "../src/document-loader.ts";
 import { verifyWith, makeCheckStatus } from "../src/issue.ts";
 import { SigningError } from "../src/signer.ts";
 import { makeFixtureFetch, SUBJECT, type FixtureFetchOpts } from "./helpers.ts";
+import { loadKeyRegistry, statusListUrl } from "../../keys/registry.ts";
+
+// The active key, from the registry (tests pass it directly; no env).
+const KEY = loadKeyRegistry()[0];
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const STATUS_LIST = JSON.parse(
@@ -55,6 +59,7 @@ async function startHarness(opts: {
     issuerIdOverride: ephemeral.controller,
     didDocument: ephemeral.didDocument,
     statusListCredential: STATUS_LIST,
+    key: KEY,
     fetchImpl,
     cache: new LayeredArtifactCache(new MemoryArtifactStore(), null),
     log: () => {},
@@ -126,7 +131,7 @@ test("happy path: serves a signed OB3 VC that round-trips through the loopback v
       didDocument: h.ephemeral.didDocument,
       overrides: h.ephemeral.overrides,
     });
-    await verifyWith(vc, loader, makeCheckStatus(STATUS_LIST));
+    await verifyWith(vc, loader, makeCheckStatus(STATUS_LIST, statusListUrl(KEY)));
   } finally {
     await h.close();
   }

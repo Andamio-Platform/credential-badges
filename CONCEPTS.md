@@ -40,7 +40,7 @@ The enforced invariant that a published, versioned artifact's bytes never change
 The pinned fingerprint of a signed artifact's canonical RDF form. It changes only alongside a legitimate re-sign of the covered artifact; a pin that moves on its own means the canonicalization pipeline drifted — a defect, not an update.
 
 ### Drift Check
-Fail-closed verification that the live, publicly served copy of a trust artifact equals the committed/bundled copy. The issuer refuses to boot on a mismatch or a missing live artifact; the signing path refuses to canonicalize. Unreachability degrades to a warning; a confirmed mismatch never does.
+Fail-closed verification that the live, publicly served copy of a trust artifact equals the committed/bundled copy. For a status list the comparison leaves out the `proof`, which must instead verify against a key published in the live `did.json`, so a re-sign by another published key is not drift. The issuer refuses to boot on a mismatch or a missing live artifact; the signing path refuses to canonicalize. Unreachability degrades to a warning; a confirmed mismatch never does.
 
 ### Validation Gate
 The refusal to produce a batch of signed artifacts until exactly one has been checked against the external reference validator at zero errors and zero warnings. A spec permitting or recommending a shape is a hypothesis this gate tests, not a substitute for it: the written standard and the implementation the ecosystem runs are independent authorities that can disagree, and the running one is what rejects an artifact in someone else's pipeline.

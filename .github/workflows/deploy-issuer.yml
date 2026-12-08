@@ -9,7 +9,6 @@ name: deploy-issuer
 #   ISSUER_AR_IMAGE         Artifact Registry image path for the issuer
 #   ISSUER_WIF_PROVIDER     WIF provider resource name for this lane
 #   ISSUER_CICD_SA          deploy service-account email for this lane
-#   ISSUER_KMS_KEY_VERSION  full CryptoKeyVersion resource name
 
 on:
   push:
@@ -28,7 +27,6 @@ env:
   AR_IMAGE: ${{ vars.ISSUER_AR_IMAGE }}
   WIF_PROVIDER: ${{ vars.ISSUER_WIF_PROVIDER }}
   CICD_SA: ${{ vars.ISSUER_CICD_SA }}
-  KMS_KEY_VERSION_NAME: ${{ vars.ISSUER_KMS_KEY_VERSION }}
 
 jobs:
   deploy:
@@ -37,7 +35,7 @@ jobs:
       - name: Refuse to run until the required repo variables exist
         run: |
           missing=0
-          for v in GCP_REGION AR_IMAGE WIF_PROVIDER CICD_SA KMS_KEY_VERSION_NAME; do
+          for v in GCP_REGION AR_IMAGE WIF_PROVIDER CICD_SA; do
             if [ -z "${!v}" ]; then
               echo "::error::repo variable for $v is unset (see the header of this workflow)"
               missing=1
@@ -136,4 +134,20 @@ jobs:
           # The proof block must be present and name the production key, and
           # the credential must reference the current signing context (v1) —
           # otherwise "issuer signs v1" would be verified by eyeball only.
-          python3 -c "import json; d=json.load(open('/tmp/cred.json')); p=d['proof'][0]; assert p['cryptosuite']=='eddsa-rdfc-2022' and p['verificationMethod']=='did:web:credentials.andamio.io#key-2026-07', p; assert 'https://credentials.andamio.io/context/v1.jsonld' in d['@context'], d['@context']; print('proof OK:', p['cryptosuite'], p['verificationMethod']); print('context OK: v1')"
+          # The proof must name a key the registry lists at this commit, and that
+          # verification method must be published in the live did.json. No key
+          # name is hardcoded here, so a key switch needs no edit in this workflow.
+          python3 -c "
+          import json, urllib.request
+          d = json.load(open('/tmp/cred.json'))
+          p = d['proof'][0]
+          vm = p['verificationMethod']
+          registered = {'did:web:credentials.andamio.io#' + k['fragment'] for k in json.load(open('keys/registry.json'))['keys']}
+          assert vm in registered, ('proof verificationMethod not in keys/registry.json', vm)
+          did = json.load(urllib.request.urlopen('https://credentials.andamio.io/.well-known/did.json'))
+          assert vm in {m['id'] for m in did['verificationMethod']}, ('verificationMethod not published in live did.json', vm)
+          assert p['cryptosuite'] == 'eddsa-rdfc-2022', p
+          assert 'https://credentials.andamio.io/context/v1.jsonld' in d['@context'], d['@context']
+          print('proof OK:', p['cryptosuite'], vm, '(registered and published)')
+          print('context OK: v1')
+          "

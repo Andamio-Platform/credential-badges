@@ -1,0 +1,7 @@
+{
+  "name": "credential-badges-keys",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Key registry (keys/registry.json) and its dependency-free loader. Never served (see scripts/ci/check-allowlist.sh IGNORED_PREFIXES).",
+  "type": "module"
+}

@@ -45,7 +45,7 @@ import { makeDocumentLoader } from "./document-loader.ts";
 import { issueWith, verifyWith, makeCheckStatus } from "./issue.ts";
 import { SigningError, type RawSigner } from "./signer.ts";
 import { LayeredArtifactCache, artifactCacheKey } from "./cache.ts";
-import { ACTIVE_KEY_VERSION } from "./status-list.ts";
+import { statusListUrl, type KeyEntry } from "../../keys/registry.ts";
 
 const NETWORK_RE = /^[a-z]+$/;
 const POLICY_ID_RE = /^[0-9a-f]{56}$/;
@@ -62,6 +62,8 @@ export interface AppDeps {
    *  post-sign verify holds (issuer must equal the VM controller). NEVER set
    *  in kms mode — the production issuer DID is a fixed server-side constant. */
   issuerIdOverride?: string | null;
+  /** The active signing key (its registry entry). */
+  key: KeyEntry;
   /** Boot-pinned, drift-verified did.json. */
   didDocument: any;
   /** The served status list credential (committed repo bytes in production). */
@@ -105,7 +107,7 @@ export function createRequestHandler(deps: AppDeps) {
     overrides: deps.signerOverrides ?? {},
     andamioContext: deps.andamioContext,
   });
-  const checkStatus = makeCheckStatus(deps.statusListCredential);
+  const checkStatus = makeCheckStatus(deps.statusListCredential, statusListUrl(deps.key));
 
   return async function handle(
     req: http.IncomingMessage,
@@ -174,7 +176,7 @@ export function createRequestHandler(deps: AppDeps) {
       courseId: policyId,
       sltHash,
       studentStateAsset: `g${recipient}`,
-      keyVersion: ACTIVE_KEY_VERSION,
+      keyVersion: deps.key.fragment,
     });
     try {
       const cached = await deps.cache.get(cacheKey);
@@ -200,7 +202,7 @@ export function createRequestHandler(deps: AppDeps) {
         },
       );
 
-      const credential = mapCredential(anchor);
+      const credential = mapCredential(anchor, deps.key);
       if (deps.issuerIdOverride) {
         credential.issuer = { ...credential.issuer, id: deps.issuerIdOverride };
       }

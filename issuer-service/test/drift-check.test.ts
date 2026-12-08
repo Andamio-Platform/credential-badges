@@ -12,12 +12,17 @@ import { gzipSync } from "node:zlib";
 import { runStartupDriftCheck, DriftError } from "../src/drift-check.ts";
 import { loadCommittedAndamioContext } from "../src/document-loader.ts";
 import { decodeStatusList } from "../src/status-list.ts";
+import { loadKeyRegistry } from "../../keys/registry.ts";
+import { issueWith } from "../src/issue.ts";
+import { makeDocumentLoader } from "../src/document-loader.ts";
 import { makeEphemeralSigner } from "../src/signer.ts";
 import { fixture } from "./helpers.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const LIVE_DID = fixture("live-did.json");
 const VM_ID = "did:web:credentials.andamio.io#key-2026-07";
+// The active key comes from the registry, the same entry the issuer boots with.
+const KEY = loadKeyRegistry()[0];
 const LIVE_MULTIBASE: string = LIVE_DID.verificationMethod[0].publicKeyMultibase;
 const COMMITTED_CTX = loadCommittedAndamioContext();
 const COMMITTED_STATUS = JSON.parse(
@@ -61,7 +66,7 @@ const LIVE_URLS = {
 
 test("passes when the signer's public key matches the live did.json pin", async () => {
   const { didDocument, didSource } = await runStartupDriftCheck({
-    verificationMethodId: VM_ID,
+    key: KEY,
     getOwnPublicKeyMultibase: async () => LIVE_MULTIBASE,
     fetchImpl: fetchServing(LIVE_URLS),
     retryDelaysMs: [],
@@ -75,7 +80,7 @@ test("REFUSES on public-key mismatch (genuine drift): a different key can never 
   const rogue = makeEphemeralSigner();
   await assert.rejects(
     runStartupDriftCheck({
-      verificationMethodId: VM_ID,
+      key: KEY,
       getOwnPublicKeyMultibase: async () => rogue.publicKeyMultibase,
       fetchImpl: fetchServing(LIVE_URLS),
       retryDelaysMs: [],
@@ -89,7 +94,7 @@ test("REFUSES when the active verificationMethod fragment is absent from did.jso
   const stripped = { ...LIVE_DID, verificationMethod: [] };
   await assert.rejects(
     runStartupDriftCheck({
-      verificationMethodId: VM_ID,
+      key: KEY,
       getOwnPublicKeyMultibase: async () => LIVE_MULTIBASE,
       fetchImpl: fetchServing({ ...LIVE_URLS, "https://credentials.andamio.io/.well-known/did.json": stripped }),
       retryDelaysMs: [],
@@ -104,7 +109,7 @@ test("unreachable static host: falls back to the BUNDLED did.json (lockstep CI a
     throw new Error("connect ECONNREFUSED");
   }) as unknown as typeof fetch;
   const { didSource } = await runStartupDriftCheck({
-    verificationMethodId: VM_ID,
+    key: KEY,
     getOwnPublicKeyMultibase: async () => LIVE_MULTIBASE,
     fetchImpl: failing,
     retryDelaysMs: [],
@@ -123,7 +128,7 @@ test("unreachable static host + mismatched bundled key STILL refuses (fail close
   }) as unknown as typeof fetch;
   await assert.rejects(
     runStartupDriftCheck({
-      verificationMethodId: VM_ID,
+      key: KEY,
       getOwnPublicKeyMultibase: async () => rogue.publicKeyMultibase,
       fetchImpl: failing,
       retryDelaysMs: [],
@@ -141,7 +146,7 @@ test("REFUSES when the live Andamio context drifts from the committed bytes", as
   drifted["@context"]._driftedTerm = "https://example.com/never";
   await assert.rejects(
     runStartupDriftCheck({
-      verificationMethodId: VM_ID,
+      key: KEY,
       getOwnPublicKeyMultibase: async () => LIVE_MULTIBASE,
       fetchImpl: fetchServing({ ...LIVE_URLS, "https://credentials.andamio.io/context/v1.jsonld": drifted }),
       retryDelaysMs: [],
@@ -156,7 +161,7 @@ test("REFUSES when the live Andamio context drifts from the committed bytes", as
 test("REFUSES on HTTP 404 for the live did.json: the host answering without the artifact is drift, not unreachability", async () => {
   await assert.rejects(
     runStartupDriftCheck({
-      verificationMethodId: VM_ID,
+      key: KEY,
       getOwnPublicKeyMultibase: async () => LIVE_MULTIBASE,
       fetchImpl: fetchServing({ ...LIVE_URLS, [DID_URL]: 404 }),
       retryDelaysMs: [],
@@ -170,7 +175,7 @@ test("REFUSES on HTTP 404 for the live did.json: the host answering without the 
 test("REFUSES on HTTP 404 for the live context (same 4xx-is-drift classification)", async () => {
   await assert.rejects(
     runStartupDriftCheck({
-      verificationMethodId: VM_ID,
+      key: KEY,
       getOwnPublicKeyMultibase: async () => LIVE_MULTIBASE,
       fetchImpl: fetchServing({ ...LIVE_URLS, [CTX_URL]: 404 }),
       retryDelaysMs: [],
@@ -193,7 +198,7 @@ test("4xx is not retried: exactly one attempt is made before refusing", async ()
   }) as typeof fetch;
   await assert.rejects(
     runStartupDriftCheck({
-      verificationMethodId: VM_ID,
+      key: KEY,
       getOwnPublicKeyMultibase: async () => LIVE_MULTIBASE,
       fetchImpl: counting,
       retryDelaysMs: [0, 0, 0],
@@ -206,7 +211,7 @@ test("4xx is not retried: exactly one attempt is made before refusing", async ()
 
 test("5xx still retries then falls back to the bundled artifacts (unreachability semantics)", async () => {
   const { didSource } = await runStartupDriftCheck({
-    verificationMethodId: VM_ID,
+    key: KEY,
     getOwnPublicKeyMultibase: async () => LIVE_MULTIBASE,
     fetchImpl: fetchServing({ [DID_URL]: 503, [CTX_URL]: 503, [STATUS_URL]: 503 }),
     retryDelaysMs: [0],
@@ -223,7 +228,7 @@ test("5xx still retries then falls back to the bundled artifacts (unreachability
 test("REFUSES on HTTP 404 for the live status list", async () => {
   await assert.rejects(
     runStartupDriftCheck({
-      verificationMethodId: VM_ID,
+      key: KEY,
       getOwnPublicKeyMultibase: async () => LIVE_MULTIBASE,
       fetchImpl: fetchServing({ ...LIVE_URLS, [STATUS_URL]: 404 }),
       retryDelaysMs: [],
@@ -239,7 +244,7 @@ test("REFUSES when the live status list drifts from the bundled committed copy",
   drifted.validFrom = "2026-07-02T00:00:00Z";
   await assert.rejects(
     runStartupDriftCheck({
-      verificationMethodId: VM_ID,
+      key: KEY,
       getOwnPublicKeyMultibase: async () => LIVE_MULTIBASE,
       fetchImpl: fetchServing({ ...LIVE_URLS, [STATUS_URL]: drifted }),
       retryDelaysMs: [],
@@ -254,7 +259,7 @@ test("REFUSES when the active key version's own status bit reads SUSPENDED", asy
   const suspended = suspendedStatusList();
   await assert.rejects(
     runStartupDriftCheck({
-      verificationMethodId: VM_ID,
+      key: KEY,
       getOwnPublicKeyMultibase: async () => LIVE_MULTIBASE,
       // Live and bundled agree (both suspended): the byte-compare passes,
       // the freshness check is what must refuse.
@@ -273,7 +278,7 @@ test("REFUSES a suspended bundled list even when the static host is unreachable 
   }) as unknown as typeof fetch;
   await assert.rejects(
     runStartupDriftCheck({
-      verificationMethodId: VM_ID,
+      key: KEY,
       getOwnPublicKeyMultibase: async () => LIVE_MULTIBASE,
       fetchImpl: failing,
       retryDelaysMs: [],
@@ -284,6 +289,118 @@ test("REFUSES a suspended bundled list even when the static host is unreachable 
     }),
     (e: any) => e instanceof DriftError && /SUSPENDED/.test(e.message),
   );
+});
+
+// --- Active-key-only status check: the bundled/live comparison ignores the
+// proof, and the proof must name a verification method the live did.json publishes.
+
+/** The committed list with its proof rewritten (same content, different proof). */
+function reproofedStatusList(verificationMethod: string, proofValue: string): any {
+  const list = structuredClone(COMMITTED_STATUS);
+  const proofs = Array.isArray(list.proof) ? list.proof : [list.proof];
+  for (const p of proofs) {
+    p.verificationMethod = verificationMethod;
+    p.proofValue = proofValue;
+  }
+  return list;
+}
+
+/** A live did.json that also publishes a second, DIFFERENT key (an ephemeral one
+ *  under the issuer's DID), and a list genuinely re-signed by that key. */
+async function resignedByPublishedSecondKey(): Promise<{ liveDid: any; resigned: any }> {
+  const second = makeEphemeralSigner("did:web:credentials.andamio.io");
+  const liveDid = {
+    ...LIVE_DID,
+    verificationMethod: [...LIVE_DID.verificationMethod, second.didDocument.verificationMethod[0]],
+    assertionMethod: [...LIVE_DID.assertionMethod, second.signer.id],
+  };
+  const { proof: _old, ...unsigned } = COMMITTED_STATUS;
+  const created = "2026-07-01T00:00:00Z";
+  // issueWith is the issuer's own signing path (the same one the status list
+  // was produced with, under a different published key).
+  const resigned = await issueWith(unsigned, second.signer, makeDocumentLoader({ didDocument: liveDid }), created);
+  return { liveDid, resigned };
+}
+
+test("passes when the live list is a genuine re-sign by a DIFFERENT key the live did.json publishes", async () => {
+  const { liveDid, resigned } = await resignedByPublishedSecondKey();
+  const { didSource } = await runStartupDriftCheck({
+    key: KEY,
+    getOwnPublicKeyMultibase: async () => LIVE_MULTIBASE,
+    fetchImpl: fetchServing({ [DID_URL]: liveDid, [CTX_URL]: COMMITTED_CTX, [STATUS_URL]: resigned }),
+    retryDelaysMs: [],
+    bundledStatusListCredential: COMMITTED_STATUS,
+    log: () => {},
+  });
+  assert.equal(didSource, "live");
+});
+
+test("REFUSES a live list whose proof value was tampered with (the proof must cryptographically verify)", async () => {
+  const { liveDid, resigned } = await resignedByPublishedSecondKey();
+  const tampered = structuredClone(resigned);
+  const proofs = Array.isArray(tampered.proof) ? tampered.proof : [tampered.proof];
+  const v = proofs[0].proofValue;
+  proofs[0].proofValue = v.slice(0, -1) + (v.endsWith("A") ? "B" : "A");
+  await assert.rejects(
+    runStartupDriftCheck({
+      key: KEY,
+      getOwnPublicKeyMultibase: async () => LIVE_MULTIBASE,
+      fetchImpl: fetchServing({ [DID_URL]: liveDid, [CTX_URL]: COMMITTED_CTX, [STATUS_URL]: tampered }),
+      retryDelaysMs: [],
+      bundledStatusListCredential: COMMITTED_STATUS,
+      log: () => {},
+    }),
+    (e: any) => e instanceof DriftError && /proof does not verify/.test(e.message),
+  );
+});
+
+test("REFUSES when the live list's proof names a verification method the live did.json does not publish", async () => {
+  const unpublished = reproofedStatusList("did:web:credentials.andamio.io#key-retired", "z" + "1".repeat(20));
+  await assert.rejects(
+    runStartupDriftCheck({
+      key: KEY,
+      getOwnPublicKeyMultibase: async () => LIVE_MULTIBASE,
+      fetchImpl: fetchServing({ ...LIVE_URLS, [STATUS_URL]: unpublished }),
+      retryDelaysMs: [],
+      bundledStatusListCredential: COMMITTED_STATUS,
+      log: () => {},
+    }),
+    (e: any) => e instanceof DriftError && /proof verificationMethod .*key-retired.*not published/.test(e.message),
+  );
+});
+
+test("REFUSES when the live list's encodedList differs from the bundled one (non-proof content is still compared)", async () => {
+  const other = structuredClone(COMMITTED_STATUS);
+  other.credentialSubject.encodedList = suspendedStatusList().credentialSubject.encodedList;
+  await assert.rejects(
+    runStartupDriftCheck({
+      key: KEY,
+      getOwnPublicKeyMultibase: async () => LIVE_MULTIBASE,
+      fetchImpl: fetchServing({ ...LIVE_URLS, [STATUS_URL]: other }),
+      retryDelaysMs: [],
+      bundledStatusListCredential: COMMITTED_STATUS,
+      log: () => {},
+    }),
+    (e: any) => e instanceof DriftError && /drifted from the bundled committed status list/.test(e.message),
+  );
+});
+
+test("the status list fetched at boot is the active key's own URL, derived from its registry entry", async () => {
+  const seen: string[] = [];
+  const recording = (async (input: any) => {
+    const url = typeof input === "string" ? input : input.url;
+    seen.push(url);
+    return new Response(JSON.stringify((LIVE_URLS as any)[url]), { status: 200 });
+  }) as typeof fetch;
+  await runStartupDriftCheck({
+    key: KEY,
+    getOwnPublicKeyMultibase: async () => LIVE_MULTIBASE,
+    fetchImpl: recording,
+    retryDelaysMs: [],
+    log: () => {},
+  });
+  assert.ok(seen.includes(STATUS_URL), `fetched ${seen.join(", ")}`);
+  assert.equal(seen.filter((u) => u.includes("/status/")).length, 1, "no other status list is fetched");
 });
 
 test("the committed .well-known/did.json in this repo pins the same key as the recorded live did.json", async () => {

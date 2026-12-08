@@ -1,0 +1,11 @@
+{
+  "keys": [
+    {
+      "kmsKeyVersionName": "projects/andamio-credentials/locations/us-central1/keyRings/credential-badges-issuer/cryptoKeys/vc-sign-ed25519/cryptoKeyVersions/1",
+      "fragment": "key-2026-07",
+      "statusListFile": "status/key-epoch-2026-07.json",
+      "statusListBit": 0,
+      "publicKeyMultibase": "z6Mkhnh1woBUSSQHjknh8jvjKax5hNAEZ37LEfWfnC2FYjt7"
+    }
+  ]
+}

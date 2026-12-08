@@ -36,6 +36,7 @@ Usage:
 """
 import json
 import os
+import re
 import sys
 
 import canon
@@ -47,6 +48,10 @@ from page import _is_baked
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_OUT = os.path.join(HERE, "..", "badges")
 DATA = os.path.join(HERE, "credentials.json")
+# The key registry: which status list and bit each signing key owns.
+KEYS = os.path.join(HERE, "..", "keys", "registry.json")
+PROOF_VM_PREFIX = "did:web:credentials.andamio.io#"
+STATUS_LIST_PREFIX = "https://credentials.andamio.io/"
 
 # The canonical technical reference the viewer links for verification depth,
 # mirroring the how-to-check explainer (#72).
@@ -54,6 +59,44 @@ GUIDANCE_URL = f"{HOST}/badges/how-to-check"
 
 # The viewer is a general page, never per-credential. Under the canon there is
 # no palette to choose: every surface is canon paper (see canon.py).
+
+
+def _baked_credential(stem):
+    """The signed credential baked into a committed badge SVG (its CDATA JSON)."""
+    with open(os.path.join(DEFAULT_OUT, f"{stem}.svg"), encoding="utf-8") as f:
+        svg = f.read()
+    for block in re.findall(r"<!\[CDATA\[(.*?)\]\]>", svg, re.S):
+        if '"proof"' in block:
+            return json.loads(block)
+    raise ValueError(f"{stem}: signed badge carries no baked credential")
+
+
+def status_fields_for(credential, keys):
+    """The status list and bit a signed credential points at, cross-checked against
+    the registry: every proof must be by a registered key, and the credential's
+    credentialStatus must name that key's status list and bit. Anything else is a
+    ValueError, so the generator never publishes a badge whose status the viewer
+    would read from the wrong place."""
+    status = credential.get("credentialStatus")
+    if not isinstance(status, dict):
+        raise ValueError("signed credential has no credentialStatus")
+    proofs = credential.get("proof")
+    proofs = proofs if isinstance(proofs, list) else [proofs]
+    if not proofs:
+        raise ValueError("signed credential has no proof")
+    for proof in proofs:
+        vm = proof.get("verificationMethod") if isinstance(proof, dict) else None
+        key = next((k for k in keys if PROOF_VM_PREFIX + k["fragment"] == vm), None)
+        if key is None:
+            raise ValueError(f"proof key {vm} is not in keys/registry.json")
+        if (status.get("statusListCredential") != STATUS_LIST_PREFIX + key["statusListFile"]
+                or str(status.get("statusListIndex")) != str(key["statusListBit"])):
+            raise ValueError(
+                f"credentialStatus {status} does not match the registry entry for {vm}")
+    return {
+        "statusListCredential": status["statusListCredential"],
+        "statusListIndex": int(status["statusListIndex"]),
+    }
 
 
 def build_registry():
@@ -65,6 +108,7 @@ def build_registry():
     sets one, so the viewer draws a title-only badge from the design, never from
     two titles that happen to match. Keys sorted for deterministic output."""
     recs = [r for r in json.load(open(DATA)) if r["course_id"] not in SKIP_COURSES]
+    keys = json.load(open(KEYS))["keys"]
     reg = {}
     for r in recs:
         stem = f"{r['course_id']}.{r['slt_hash']}"
@@ -73,6 +117,9 @@ def build_registry():
             "module_title": r["module_title"],
             "signed": _is_baked(stem),
         }
+        if reg[stem]["signed"]:
+            # Each signed badge names the status list and bit that suspend it.
+            reg[stem].update(status_fields_for(_baked_credential(stem), keys))
         if r.get("design"):
             reg[stem]["design"] = r["design"]
     return {k: reg[k] for k in sorted(reg)}

@@ -2,8 +2,9 @@
 // no network, no KMS, no npm install).
 //
 // Pins the key-epoch shape: 131,072-bit list (W3C minimum),
-// statusPurpose "suspension", one bit per key version with bit 0 = key-2026-07
-// and bit 0 = 0 (not suspended), multibase-"u" base64url-no-pad GZIP encoding,
+// statusPurpose "suspension", one bit per key version (the bit the registry
+// gives the active key; today bit 0 of key-epoch-2026-07), that bit = 0 (not
+// suspended), multibase-"u" base64url-no-pad GZIP encoding,
 // and deterministic bytes (same bitstring -> same encodedList).
 
 import { test } from "node:test";
@@ -14,11 +15,7 @@ import { fileURLToPath } from "node:url";
 import { join, dirname } from "node:path";
 
 import {
-  ACTIVE_KEY_STATUS_INDEX,
-  ACTIVE_KEY_VERSION,
-  KEY_VERSION_POSITIONS,
   STATUS_LIST_BIT_LENGTH,
-  STATUS_LIST_URL,
   SUSPENDED_KEY_VERSION_POSITIONS,
   buildStatusListCredential,
   decodeStatusList,
@@ -26,46 +23,67 @@ import {
   statusBitAt,
   statusListEntry,
 } from "./status-list.ts";
+import { KEY_VERSION_REGION_END, loadKeyRegistry, parseKeyRegistry, statusListUrl } from "../keys/registry.ts";
 
+// The active key comes from the registry, never a constant here.
+const KEY = loadKeyRegistry()[0];
+const STATUS_LIST_URL = statusListUrl(KEY);
+const ACTIVE_KEY_VERSION = KEY.fragment;
+const ACTIVE_KEY_STATUS_INDEX = KEY.statusListBit;
 const ISSUER_DID = "did:web:credentials.andamio.io";
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const COMMITTED_STATUS_FILE = join(REPO, "status", "key-epoch-2026-07.json");
 
-test("registry: key-2026-07 owns bit 0 and is the active key version", () => {
-  assert.equal(KEY_VERSION_POSITIONS["key-2026-07"], 0);
+test("registry: the active key owns its listed bit (today key-2026-07, bit 0)", () => {
   assert.equal(ACTIVE_KEY_VERSION, "key-2026-07");
   assert.equal(ACTIVE_KEY_STATUS_INDEX, 0);
+  assert.equal(STATUS_LIST_URL, "https://credentials.andamio.io/status/key-epoch-2026-07.json");
 });
 
-test("suspension state: every declared position is a registered key version (Rung 8.6)", () => {
-  // SUSPENDED_KEY_VERSION_POSITIONS is the committed kill-switch state; it may
-  // only ever name registered key-version positions (the 0..63 region), sorted
-  // and without duplicates — the shape tools/flip-status-bit.ts emits.
-  const registered = new Set(Object.values(KEY_VERSION_POSITIONS));
-  for (const pos of SUSPENDED_KEY_VERSION_POSITIONS) {
-    assert.ok(registered.has(pos), `position ${pos} is not a registered key version`);
-    assert.ok(pos >= 0 && pos < 64, `position ${pos} outside the key-version region`);
+test("suspension state: keyed by status-list file; each position a registered bit of THAT list, in the key-version region (Rung 8.6)", () => {
+  // Each signing key has its own status list, so the committed kill-switch
+  // state is one set of positions per list file. A list may only name bits
+  // the registry gives it, inside the key-version region, sorted and unique.
+  assert.ok(!Array.isArray(SUSPENDED_KEY_VERSION_POSITIONS), "keyed by status-list file, not one global list");
+  const registry = loadKeyRegistry();
+  for (const [file, positions] of Object.entries(SUSPENDED_KEY_VERSION_POSITIONS)) {
+    const registered = new Set(registry.filter((k) => k.statusListFile === file).map((k) => k.statusListBit));
+    for (const pos of positions) {
+      assert.ok(registered.has(pos), `${file}: position ${pos} is not a registered bit of that list`);
+      assert.ok(pos < KEY_VERSION_REGION_END, `${file}: position ${pos} outside the key-version region`);
+    }
+    assert.deepEqual([...positions], [...positions].sort((x, y) => x - y), `${file}: must be sorted`);
+    assert.equal(new Set(positions).size, positions.length, `${file}: no duplicates`);
   }
-  const sorted = [...SUSPENDED_KEY_VERSION_POSITIONS].sort((a, b) => a - b);
-  assert.deepEqual([...SUSPENDED_KEY_VERSION_POSITIONS], sorted, "must be sorted");
-  assert.equal(
-    new Set(SUSPENDED_KEY_VERSION_POSITIONS).size,
-    SUSPENDED_KEY_VERSION_POSITIONS.length,
-    "no duplicates",
-  );
 });
 
-/** The bitstring SUSPENDED_KEY_VERSION_POSITIONS declares (MSB-first). */
-function declaredBits(): Uint8Array {
+test("a suspension recorded for one status list never appears in another list", () => {
+  // Two registry entries in different files (two keys, two lists).
+  const second = {
+    ...KEY,
+    kmsKeyVersionName: KEY.kmsKeyVersionName.replace("/cryptoKeyVersions/1", "/cryptoKeyVersions/2"),
+    fragment: "key-2026-08",
+    statusListFile: "status/key-epoch-2026-08.json",
+  };
+  const [a, b] = parseKeyRegistry({ keys: [KEY, second] });
+  const suspended = { [a.statusListFile]: [a.statusListBit] };
+  const bitsA = decodeStatusList(buildStatusListCredential(ISSUER_DID, a, { suspended }).credentialSubject.encodedList);
+  const bitsB = decodeStatusList(buildStatusListCredential(ISSUER_DID, b, { suspended }).credentialSubject.encodedList);
+  assert.equal(statusBitAt(bitsA, a.statusListBit), 1, "the suspended key's own list carries the bit");
+  assert.ok(bitsB.every((byte) => byte === 0), "the other key's list is untouched");
+});
+
+/** The bitstring the committed state declares for one status list (MSB-first). */
+function declaredBits(file: string = KEY.statusListFile): Uint8Array {
   const expected = new Uint8Array(STATUS_LIST_BIT_LENGTH / 8);
-  for (const pos of SUSPENDED_KEY_VERSION_POSITIONS) {
+  for (const pos of SUSPENDED_KEY_VERSION_POSITIONS[file] ?? []) {
     expected[pos >>> 3] |= 0b1000_0000 >>> (pos & 0b111);
   }
   return expected;
 }
 
 test("unsigned credential: W3C shape, suspension purpose, default bits = declared kill-switch state", () => {
-  const cred = buildStatusListCredential(ISSUER_DID);
+  const cred = buildStatusListCredential(ISSUER_DID, KEY);
   assert.deepEqual(cred["@context"], ["https://www.w3.org/ns/credentials/v2"]);
   assert.equal(cred.id, STATUS_LIST_URL);
   assert.deepEqual(cred.type, ["VerifiableCredential", "BitstringStatusListCredential"]);
@@ -83,15 +101,15 @@ test("unsigned credential: W3C shape, suspension purpose, default bits = declare
 });
 
 test("encodedList is multibase base64url-no-pad ('u' prefix), deterministic", () => {
-  const a = buildStatusListCredential(ISSUER_DID).credentialSubject.encodedList;
-  const b = buildStatusListCredential(ISSUER_DID).credentialSubject.encodedList;
+  const a = buildStatusListCredential(ISSUER_DID, KEY).credentialSubject.encodedList;
+  const b = buildStatusListCredential(ISSUER_DID, KEY).credentialSubject.encodedList;
   assert.ok(a.startsWith("u"), "multibase base64url-no-pad prefix required by W3C spec");
   assert.ok(!a.includes("="), "no padding");
   assert.equal(a, b, "same bitstring must encode to identical bytes (re-sign stability)");
 });
 
 test("bit semantics: flipping a key-version position sets exactly that bit, MSB-first", () => {
-  const cred = buildStatusListCredential(ISSUER_DID, { flippedKeyVersionPositions: [0, 9] });
+  const cred = buildStatusListCredential(ISSUER_DID, KEY, { flippedKeyVersionPositions: [0, 9] });
   const bits = decodeStatusList(cred.credentialSubject.encodedList);
   assert.equal(statusBitAt(bits, 0), 1);
   assert.equal(statusBitAt(bits, 9), 1);
@@ -100,7 +118,7 @@ test("bit semantics: flipping a key-version position sets exactly that bit, MSB-
   // MSB-first byte layout per W3C: bit 0 = 0b1000_0000 of byte 0.
   assert.equal(bits[0], 0b1000_0000);
   assert.equal(bits[1], 0b0100_0000);
-  assert.throws(() => buildStatusListCredential(ISSUER_DID, { flippedKeyVersionPositions: [131_072] }));
+  assert.throws(() => buildStatusListCredential(ISSUER_DID, KEY, { flippedKeyVersionPositions: [131_072] }));
 });
 
 test("decode refuses a non-multibase encodedList (the rung-1 prefixless dialect)", () => {
@@ -109,7 +127,7 @@ test("decode refuses a non-multibase encodedList (the rung-1 prefixless dialect)
 });
 
 test("statusListEntry: the subject credential's credentialStatus shape", () => {
-  assert.deepEqual(statusListEntry(), {
+  assert.deepEqual(statusListEntry(KEY), {
     id: `${STATUS_LIST_URL}#0`,
     type: "BitstringStatusListEntry",
     statusPurpose: "suspension",
@@ -170,7 +188,7 @@ test("committed status/key-epoch-2026-07.json: signed, fresh, and rebuilds byte-
   // every other field is compared byte-for-byte. Re-sign byte-stability is
   // unaffected: resign runs re-sign the COMMITTED document, not a rebuild.
   const { proof: _proof, ...unsigned } = committed;
-  const rebuilt: any = buildStatusListCredential(ISSUER_DID);
+  const rebuilt: any = buildStatusListCredential(ISSUER_DID, KEY);
   const committedEncoded = unsigned.credentialSubject.encodedList;
   const rebuiltEncoded = rebuilt.credentialSubject.encodedList;
   assert.ok(committedEncoded.startsWith("u"), "committed encodedList must be multibase-'u'");
@@ -189,6 +207,6 @@ test("committed status/key-epoch-2026-07.json: signed, fresh, and rebuilds byte-
   const bits = decodeStatusList(committedEncoded);
   assert.equal(
     statusBitAt(bits, ACTIVE_KEY_STATUS_INDEX),
-    SUSPENDED_KEY_VERSION_POSITIONS.includes(ACTIVE_KEY_STATUS_INDEX) ? 1 : 0,
+    (SUSPENDED_KEY_VERSION_POSITIONS[KEY.statusListFile] ?? []).includes(ACTIVE_KEY_STATUS_INDEX) ? 1 : 0,
   );
 });
