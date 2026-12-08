@@ -1,0 +1,13 @@
+# status-list signing run
+# mode:        kms
+# started:     2026-12-08T20:24:02.989Z
+# list:        status/key-epoch-2026-07.json (key-2026-07, bit 0)
+# signed by:   did:web:credentials.andamio.io#key-2026-12
+# KMS key:     projects/andamio-credentials/locations/europe-west4/keyRings/credential-badges-issuer-eu/cryptoKeys/vc-sign-ed25519-eu/cryptoKeyVersions/1
+# key pin + verify: committed did.json (not yet deployed)
+# KMS asymmetric-sign calls: 1
+# encodedList: reused committed bytes
+# proof.created: 2026-12-01T00:00:00Z
+# outcome:     OK
+# artifact sha256: 64266f5698dffa9e900c55fd2a95b2dcfd9ed4bd0c9f3e0d114a694b8831a539
+proofValue:  zWCc6h7Uc7jKvjbQ1YZGNqraNwA3gdTAiduSJHHcCUA69bj4sSdtruM5fh6XWieihczLGxyAEATq42maBeK5w7zQ

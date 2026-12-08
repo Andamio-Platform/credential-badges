@@ -47,8 +47,8 @@ const PUBLISHED_DID = JSON.parse(readFileSync(join(REPO, ".well-known", "did.jso
 // "PENDING-REAL-SIGN" marks a pin whose artifact has not been produced yet. It
 // is deliberately red: the list is not committed, or is the pre-re-sign file.
 const COMMITTED_STATUS_FILE_SHA256: Readonly<Record<string, string>> = {
-  "key-2026-07": "PENDING-REAL-SIGN",
-  "key-2026-12": "PENDING-REAL-SIGN",
+  "key-2026-07": "64266f5698dffa9e900c55fd2a95b2dcfd9ed4bd0c9f3e0d114a694b8831a539",
+  "key-2026-12": "898046403e988b20ad46bff09dd9e389a4b6de366dc2c7d38c4850a4fa5465d7",
 };
 
 /** The bitstring the committed state declares for one status list (MSB-first). */

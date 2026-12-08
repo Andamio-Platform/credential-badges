@@ -45,8 +45,8 @@ const REPO_CONTEXT_FILE = path.join(REPO, "context", "v1.jsonld");
 // committed file in the same commit. A list's pin changes on every re-sign,
 // since proof.created and proofValue are inside the canonical dataset.
 const STATUS_LIST_CANONICAL_SHA256: Readonly<Record<string, string>> = {
-  "status/key-epoch-2026-07.json": "PENDING-REAL-SIGN",
-  "status/key-epoch-2026-12.json": "PENDING-REAL-SIGN",
+  "status/key-epoch-2026-07.json": "d80c2a3b85bd67aa1f0daa5dbcca568c83a77d308152919cc1f9cd571196e6d0",
+  "status/key-epoch-2026-12.json": "e72f07c25b082e10a60f93b6ec9ef8cb2a73d3222b60157d914d5a7c3202aa55",
 };
 
 const SIGNED_ARTIFACTS: Record<string, { file: string; canonicalSha256: string }> = {
