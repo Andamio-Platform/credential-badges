@@ -34,3 +34,12 @@ test("any other statusListIndex is refused, even when that bit is clear", async 
   assert.equal(result.verified, false);
   assert.match(String(result.error), /registry bit/);
 });
+
+test("an entry pointing at another key's list is refused, even with the right bit", async () => {
+  const other = loadKeyRegistry().find((k) => k.fragment !== KEY.fragment)!;
+  const check = makeCheckStatus(STATUS_LIST, statusListUrl(KEY), KEY.statusListBit);
+  const credentialStatus = { ...entry(KEY.statusListBit), statusListCredential: statusListUrl(other) };
+  const result: any = await check({ credential: { credentialStatus } });
+  assert.equal(result.verified, false);
+  assert.match(String(result.error), /points at/);
+});

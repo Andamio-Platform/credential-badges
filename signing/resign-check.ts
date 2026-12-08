@@ -31,7 +31,8 @@ import {
   clearContextCache,
 } from "./document-loader.ts";
 import { makeKmsSigner, issueWith, verifyWith } from "./sign.ts";
-import { activeKeyFromEnv, verificationMethodId } from "../keys/registry.ts";
+import { activeKeyFromEnv } from "../keys/registry.ts";
+import { assertResignKey } from "./status-list-run.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -48,11 +49,7 @@ async function main() {
 
   // A re-sign only reproduces the artifact under the key that signed it. Refuse
   // before the gate and the KMS call when the configured key is another one.
-  if (committedProof?.verificationMethod !== verificationMethodId(key)) {
-    throw new Error(
-      `signed-credential.json was signed by ${committedProof?.verificationMethod}, but KMS_KEY_VERSION_NAME is ${verificationMethodId(key)} — set it to that key's version to run resign-check`,
-    );
-  }
+  assertResignKey(committed, key);
   await clearContextCache();
 
   // THE GATE — same rule as sign.ts: zero KMS operations unless the live

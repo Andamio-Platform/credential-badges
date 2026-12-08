@@ -61,11 +61,11 @@ export function parseSignStatusListArgs(argv: readonly string[]): SignStatusList
 
 /** Resolves a dry-run output path and refuses anything under the repo's served
  *  status/ tree. Relative paths resolve against `cwd`; the served tree is always
- *  `<repo>/status/`, wherever the run starts. */
+ *  `<repo>/status/` (the directory itself included), wherever the run starts. */
 export function refuseStatusOutPath(out: string, cwd: string, repo: string): string {
   const resolved = path.resolve(cwd, out);
   const served = path.resolve(repo, "status") + path.sep;
-  if (resolved.startsWith(served)) {
+  if ((resolved + path.sep).startsWith(served)) {
     throw new Error(`--out ${resolved} is under status/ (the served tree) — a dry run must not land there`);
   }
   return resolved;
@@ -167,4 +167,16 @@ export function renderRunTranscript(t: RunTranscript): string {
     "",
   ];
   return lines.join("\n");
+}
+
+/** A re-sign reproduces an artifact only under the key that signed it: refuse
+ *  when the artifact's (first) proof names another verification method. */
+export function assertResignKey(artifact: any, key: KeyEntry): void {
+  const proof = Array.isArray(artifact?.proof) ? artifact.proof[0] : artifact?.proof;
+  const expected = verificationMethodId(key);
+  if (proof?.verificationMethod !== expected) {
+    throw new Error(
+      `the artifact was signed by ${proof?.verificationMethod}, but KMS_KEY_VERSION_NAME is ${expected} — set it to that key's version to run resign-check`,
+    );
+  }
 }

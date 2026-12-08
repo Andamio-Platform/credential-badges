@@ -77,3 +77,7 @@ generator/__pycache__/
 # rasterized badges/*.og.png is committed.
 imaging/.og-build/
 .worktrees
+
+# sign-status-list stages a list as <file>.tmp-<pid> next to its target and
+# renames it into place; an interrupted run can leave one in the served tree.
+status/*.tmp-*

@@ -277,7 +277,10 @@ async function main() {
     }
     if (outcome !== "OK") await fs.rm(tmp, { force: true });
   }
-  await fs.rename(tmp, outFile);
+  await fs.rename(tmp, outFile).catch(async (e) => {
+    await fs.rm(tmp, { force: true });
+    throw new Error(`artifact not placed at ${outFile} (its transcript says OK; discard that transcript): ${(e as Error).message}`);
+  });
 
   console.log(`${mode === "kms" ? `KMS SIGN + VERIFY OK (key pinned to ${keyPin})` : "LOCAL SIGN + LOOPBACK VERIFY OK (dry run, not production)"}`);
   console.log(`list:                 ${target.statusListFile} (covers ${target.fragment}, bit ${target.statusListBit})`);

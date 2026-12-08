@@ -13,6 +13,7 @@ import {
   assertKeyPublished,
   parseSignStatusListArgs,
   refuseStatusOutPath,
+  assertResignKey,
   renderRunTranscript,
   resolveKeyPin,
   transcriptFileName,
@@ -64,6 +65,7 @@ test("out guard: a dry-run output may not land under status/ (the served tree)",
   const signingDir = join(REPO, "signing");
   assert.throws(() => refuseStatusOutPath("../status/key-epoch-2026-07.json", signingDir, REPO), /status\//);
   assert.equal(refuseStatusOutPath("status/x.json", signingDir, REPO), join(signingDir, "status", "x.json"));
+  assert.throws(() => refuseStatusOutPath("status", REPO, REPO), /status\//);
 });
 
 test("published-key check: the signing key must be in the committed did.json with the same multibase", () => {
@@ -167,3 +169,12 @@ test("encodedList reuse: a committed list whose bits match the declared state ke
     assert.throws(() => resolveKeyPin({ key, vmId, kmsMultibase: "z6MkA", committedDid: doc("z6MkA"), liveDid: doc("z6MkB") }), /live did.json/);
   });
 }
+
+test("resign key check: the configured key must be the one that signed the artifact", () => {
+  const [k07, k12] = ["key-2026-07", "key-2026-12"].map((f) => loadKeyRegistry().find((k) => k.fragment === f)!);
+  const signedBy = (vm: string) => ({ proof: { verificationMethod: vm } });
+  assertResignKey(signedBy(`did:web:credentials.andamio.io#key-2026-07`), k07);
+  assert.throws(() => assertResignKey(signedBy(`did:web:credentials.andamio.io#key-2026-07`), k12), /#key-2026-07.*#key-2026-12/);
+  assertResignKey({ proof: [{ verificationMethod: `did:web:credentials.andamio.io#key-2026-12` }] }, k12);
+  assert.throws(() => assertResignKey({}, k12), /undefined/);
+});
