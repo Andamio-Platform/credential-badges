@@ -199,15 +199,16 @@ export async function placeSignedList(
     body = await produce();
     await fs.writeFile(tmp, body);
   } catch (e) {
-    await fs.rm(tmp, { force: true });
-    // The run already failed: report a transcript failure without replacing
-    // the signing error that is propagating.
-    await transcribe(undefined)?.catch((te) =>
+    // The run already failed: record it, and report a transcript or cleanup
+    // failure without replacing the signing error that is propagating.
+    await Promise.resolve().then(() => transcribe(undefined)).catch((te) =>
       console.error(`TRANSCRIPT NOT WRITTEN: ${(te as Error).message}`));
+    await fs.rm(tmp, { force: true }).catch((re) =>
+      console.error(`staged file not removed (${tmp}): ${(re as Error).message}`));
     throw e;
   }
   // A run that signed must be transcribed before its artifact is placed.
-  await transcribe(body)?.catch(async (e) => {
+  await Promise.resolve().then(() => transcribe(body)).catch(async (e) => {
     await fs.rm(tmp, { force: true });
     throw e;
   });

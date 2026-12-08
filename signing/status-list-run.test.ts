@@ -234,3 +234,20 @@ test("placeSignedList: a failed rename removes the staged file and says the tran
   assert.deepEqual(readdirSync(dir), ["list.json"]);
 });
 
+test("placeSignedList: a run with nothing to transcribe still places the list", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "place-"));
+  const out = join(dir, "list.json");
+  assert.equal(await placeSignedList(out, async () => "signed\n", () => undefined), "signed\n");
+  assert.equal(readFileSync(out, "utf8"), "signed\n");
+  assert.deepEqual(readdirSync(dir), ["list.json"]);
+  await assert.rejects(placeSignedList(join(dir, "b.json"), () => Promise.reject(new Error("kms down")), () => undefined), /kms down/);
+  assert.deepEqual(readdirSync(dir), ["list.json"]);
+});
+
+test("placeSignedList: a transcriber that throws synchronously still removes the staged file", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "place-"));
+  const out = join(dir, "list.json");
+  await assert.rejects(placeSignedList(out, async () => "new\n", () => { throw new Error("sync"); }), /sync/);
+  assert.deepEqual(readdirSync(dir), []);
+});
+

@@ -255,7 +255,10 @@ async function main() {
         proofValue: signed?.proof?.[0]?.proofValue,
         created: signed?.proof?.[0]?.created,
         encodedListSource: reused ? "reused committed bytes" : "built",
-      }))).then(() => console.log(`transcript: ${path.relative(REPO, transcript)}`));
+      }))).then(
+        () => console.log(`transcript: ${path.relative(REPO, transcript)}`),
+        (e) => { throw new Error(`${transcript}: ${(e as Error).message}`); },
+      );
     },
   );
 
