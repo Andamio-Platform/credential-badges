@@ -10,12 +10,12 @@ import { fileURLToPath } from "node:url";
 
 import { createServer, type AppDeps } from "../src/server.ts";
 import { makeEphemeralSigner, type RawSigner } from "../src/signer.ts";
-import { LayeredArtifactCache, MemoryArtifactStore } from "../src/cache.ts";
+import { artifactCacheKey, LayeredArtifactCache, MemoryArtifactStore } from "../src/cache.ts";
 import { makeDocumentLoader } from "../src/document-loader.ts";
 import { verifyWith, makeCheckStatus } from "../src/issue.ts";
 import { SigningError } from "../src/signer.ts";
 import { makeFixtureFetch, SUBJECT, type FixtureFetchOpts } from "./helpers.ts";
-import { loadKeyRegistry, statusListUrl } from "../../keys/registry.ts";
+import { loadKeyRegistry, statusListUrl, type KeyEntry } from "../../keys/registry.ts";
 
 // The active key, from the registry (tests pass it directly; no env).
 const KEY = loadKeyRegistry()[0];
@@ -39,6 +39,9 @@ async function startHarness(opts: {
   signerOverride?: RawSigner;
   /** Wrap the harness signer (e.g. to gate when it may return). */
   wrapSigner?: (base: RawSigner) => RawSigner;
+  /** The active registry key (default: registry[0]). */
+  key?: KeyEntry;
+  store?: MemoryArtifactStore;
 } = {}): Promise<Harness> {
   const ephemeral = makeEphemeralSigner();
   let signCalls = 0;
@@ -59,9 +62,9 @@ async function startHarness(opts: {
     issuerIdOverride: ephemeral.controller,
     didDocument: ephemeral.didDocument,
     statusListCredential: STATUS_LIST,
-    key: KEY,
+    key: opts.key ?? KEY,
     fetchImpl,
-    cache: new LayeredArtifactCache(new MemoryArtifactStore(), null),
+    cache: new LayeredArtifactCache(opts.store ?? new MemoryArtifactStore(), null),
     log: () => {},
   };
   const server = createServer(deps);
@@ -132,6 +135,39 @@ test("happy path: serves a signed OB3 VC that round-trips through the loopback v
       overrides: h.ephemeral.overrides,
     });
     await verifyWith(vc, loader, makeCheckStatus(STATUS_LIST, statusListUrl(KEY), KEY.statusListBit));
+  } finally {
+    await h.close();
+  }
+});
+
+test("the status entry and cache key follow the active key, not the first registry entry", async () => {
+  // A synthetic later key: its own fragment, list and a nonzero bit, so nothing
+  // the first key's values would produce can pass. The injected list has the
+  // bit clear (bits 1..63 of every committed list are zero).
+  const later: KeyEntry = {
+    ...KEY,
+    kmsKeyVersionName: KEY.kmsKeyVersionName.replace(/\/cryptoKeyVersions\/\d+$/, "/cryptoKeyVersions/99"),
+    fragment: "key-2099-01",
+    statusListFile: "status/key-epoch-2099-01.json",
+    statusListBit: 5,
+    epochStart: "2099-01-01T00:00:00Z",
+  };
+  const store = new MemoryArtifactStore();
+  const h = (await startHarness({ key: later, store })) as any;
+  try {
+    const res = await fetch(h.url(GOOD_PATH));
+    assert.equal(res.status, 200);
+    const vc = await res.json();
+    assert.equal(vc.credentialStatus.statusListCredential, "https://credentials.andamio.io/status/key-epoch-2099-01.json");
+    assert.equal(vc.credentialStatus.statusListIndex, "5");
+    const expectedKey = artifactCacheKey({
+      network: "mainnet",
+      courseId: SUBJECT.courseId,
+      sltHash: SUBJECT.sltHash,
+      studentStateAsset: SUBJECT.studentStateAsset,
+      keyVersion: "key-2099-01",
+    });
+    assert.notEqual(await store.get(expectedKey), null, `cache holds ${expectedKey}`);
   } finally {
     await h.close();
   }

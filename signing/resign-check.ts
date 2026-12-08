@@ -31,13 +31,28 @@ import {
   clearContextCache,
 } from "./document-loader.ts";
 import { makeKmsSigner, issueWith, verifyWith } from "./sign.ts";
-import { activeKeyFromEnv } from "../keys/registry.ts";
+import { activeKeyFromEnv, verificationMethodId } from "../keys/registry.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 async function main() {
   // The signing key comes from configuration.
   const key = activeKeyFromEnv();
+
+  const artifactFile = path.join(HERE, "signed-credential.json");
+  const committedBytes = await fs.readFile(artifactFile, "utf8");
+  const committed = JSON.parse(committedBytes);
+  const committedProof = Array.isArray(committed.proof)
+    ? committed.proof[0]
+    : committed.proof;
+
+  // A re-sign only reproduces the artifact under the key that signed it. Refuse
+  // before the gate and the KMS call when the configured key is another one.
+  if (committedProof?.verificationMethod !== verificationMethodId(key)) {
+    throw new Error(
+      `signed-credential.json was signed by ${committedProof?.verificationMethod}, but KMS_KEY_VERSION_NAME is ${verificationMethodId(key)} — set it to that key's version to run resign-check`,
+    );
+  }
   await clearContextCache();
 
   // THE GATE — same rule as sign.ts: zero KMS operations unless the live
@@ -46,13 +61,6 @@ async function main() {
   console.log(
     `anchor gate PASSED: ${anchor.courseId}.${anchor.sltHash} (tx ${anchor.claimTxHash})`,
   );
-
-  const artifactFile = path.join(HERE, "signed-credential.json");
-  const committedBytes = await fs.readFile(artifactFile, "utf8");
-  const committed = JSON.parse(committedBytes);
-  const committedProof = Array.isArray(committed.proof)
-    ? committed.proof[0]
-    : committed.proof;
 
   // The exact signed document: the committed artifact minus its proof.
   const { proof: _proof, ...credential } = committed;

@@ -160,7 +160,7 @@ async function main() {
   const mode: StatusSignerMode = args.signer;
   const outFile = mode === "kms"
     ? path.join(REPO, target.statusListFile)
-    : refuseStatusOutPath(args.out as string, process.cwd());
+    : refuseStatusOutPath(args.out as string, process.cwd(), REPO);
   const outDir = path.dirname(outFile);
   if (!(await fs.stat(outDir).catch(() => null))?.isDirectory()) {
     throw new Error(`output directory ${outDir} does not exist — refusing to sign`);
@@ -230,22 +230,23 @@ async function main() {
 
   const startedAt = new Date().toISOString();
   let signed: any;
+  let body: string | undefined;
   let outcome = "FAILED before an artifact was written (see stderr)";
+  // The artifact is staged next to its target and moved into place only after
+  // its transcript is written, so status/ never holds an untranscribed list.
+  const tmp = `${outFile}.tmp-${process.pid}`;
   try {
     signed = await buildSignedStatusList({ target, signingKey, rawSigner: counted, loader, committed });
-    const body = JSON.stringify(signed, null, 2) + "\n";
-    const tmp = `${outFile}.tmp-${process.pid}`;
+    body = JSON.stringify(signed, null, 2) + "\n";
     await fs.writeFile(tmp, body);
-    await fs.rename(tmp, outFile);
     outcome = "OK";
   } finally {
     if (seamCalls > 0) {
       const dir = mode === "kms" ? KMS_TRANSCRIPT_DIR : DRY_TRANSCRIPT_DIR;
-      await fs.mkdir(dir, { recursive: true });
       const transcript = path.join(dir, transcriptFileName(mode, target.fragment, signingKey.fragment, startedAt));
       const reused = signed !== undefined && committed !== undefined
         && signed.credentialSubject.encodedList === committed.credentialSubject.encodedList;
-      const record = writeNewFile(transcript, renderRunTranscript({
+      const record = fs.mkdir(dir, { recursive: true }).then(() => writeNewFile(transcript, renderRunTranscript({
         mode,
         keyPin,
         list: target,
@@ -253,13 +254,17 @@ async function main() {
         startedAt,
         kmsCalls: seamCalls,
         outcome,
-        artifactSha256: outcome === "OK" ? createHash("sha256").update(readFileSync(outFile)).digest("hex") : undefined,
+        artifactSha256: outcome === "OK" ? createHash("sha256").update(body as string).digest("hex") : undefined,
         proofValue: signed?.proof?.[0]?.proofValue,
         created: signed?.proof?.[0]?.created,
         encodedListSource: reused ? "reused committed bytes" : "built",
-      }));
+      })));
       if (outcome === "OK") {
-        await record; // a run that signed and wrote its artifact must be transcribed
+        // A run that signed must be transcribed before its artifact is placed.
+        await record.catch(async (e) => {
+          await fs.rm(tmp, { force: true });
+          throw e;
+        });
         console.log(`transcript: ${path.relative(REPO, transcript)}`);
       } else {
         // The run already failed: report a transcript failure without
@@ -270,7 +275,9 @@ async function main() {
         );
       }
     }
+    if (outcome !== "OK") await fs.rm(tmp, { force: true });
   }
+  await fs.rename(tmp, outFile);
 
   console.log(`${mode === "kms" ? `KMS SIGN + VERIFY OK (key pinned to ${keyPin})` : "LOCAL SIGN + LOOPBACK VERIFY OK (dry run, not production)"}`);
   console.log(`list:                 ${target.statusListFile} (covers ${target.fragment}, bit ${target.statusListBit})`);

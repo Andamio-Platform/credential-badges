@@ -27,12 +27,13 @@ import { pathToFileURL } from "node:url";
 
 import {
   activeKeyFromEnv,
+  ISSUER_DID,
   kmsGcloudArgs,
   loadKeyRegistry,
   type KeyEntry,
 } from "../keys/registry.ts";
 
-export const DID = "did:web:credentials.andamio.io";
+export const DID = ISSUER_DID;
 
 // An Ed25519 SubjectPublicKeyInfo is a fixed 44-byte DER structure: a 12-byte
 // header (SEQUENCE { SEQUENCE { OID 1.3.101.112 } BIT STRING }) then the raw

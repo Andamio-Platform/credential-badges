@@ -20,7 +20,7 @@ import {
 } from "./class-credential.ts";
 import { PRODUCTION_CONTEXTS, ISSUER_DID } from "./map-credential.ts";
 
-import { loadKeyRegistry } from "../keys/registry.ts";
+import { loadKeyRegistry, statusListUrl } from "../keys/registry.ts";
 
 const KEY = loadKeyRegistry()[0];
 
@@ -89,7 +89,7 @@ test("no field anywhere carries a holder identifier or alias", () => {
 
 test("the credential id is a badge URN, distinct from the credential URN namespace", () => {
   const c = buildClassCredential(SAMPLE, NETWORK, KEY) as any;
-  assert.equal(c.id, classCredentialId(SAMPLE, NETWORK, KEY));
+  assert.equal(c.id, classCredentialId(SAMPLE, NETWORK));
   assert.match(c.id, /^urn:andamio:badge:/);
   assert.ok(
     !c.id.startsWith("urn:andamio:credential:"),
@@ -111,13 +111,16 @@ test("carries a credentialStatus entry so the kill-switch covers it", () => {
   assert.equal(c.credentialStatus.type, "BitstringStatusListEntry");
   assert.equal(c.credentialStatus.statusPurpose, "suspension");
   assert.match(c.credentialStatus.statusListCredential, /^https:\/\/credentials\.andamio\.io\/status\//);
+  // It points at the signing key's own list and bit.
+  assert.equal(c.credentialStatus.statusListCredential, statusListUrl(KEY));
+  assert.equal(c.credentialStatus.statusListIndex, String(KEY.statusListBit));
 });
 
 test("evidence anchors to the badge coordinate, not to a claim", () => {
   const c = buildClassCredential(SAMPLE, NETWORK, KEY) as any;
   const ev = c.evidence[0];
   assert.deepEqual(ev.type, ["OnChainCredentialAnchor", "Evidence"]);
-  assert.equal(ev.network, NETWORK, KEY);
+  assert.equal(ev.network, NETWORK);
   assert.equal(ev.policyId, SAMPLE.course_id);
   assert.ok(ev.id.includes(SAMPLE.course_id), "evidence should locate the course on chain");
 });

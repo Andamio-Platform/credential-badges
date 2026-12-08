@@ -34,9 +34,10 @@
 //   5. ACTIVE-KEY STATUS LIST: only the ACTIVE key's
 //      status list is checked, never another key's. The live list must equal
 //      the bundled copy in every field except `proof` (same retry / fallback /
-//      4xx-is-drift classification). Its proof must name a verification method
-//      the did.json just verified publishes, so a re-signing by a retired or
-//      unknown key cannot change what boots. The active key's own bit must be 0
+//      4xx-is-drift classification). It must carry exactly one proof, naming a
+//      verification method the did.json just verified publishes, so a re-signing
+//      by an unpublished key cannot change what boots (retired keys stay
+//      published, so their re-signings pass). The active key's own bit must be 0
 //      (fresh): a suspended signing key must never boot a signer.
 //      The proof must also verify cryptographically against that did.json.
 //      Re-signing a list never blocks boot; changing any other field does.
@@ -91,11 +92,16 @@ function sameListIgnoringProof(live: any, bundled: any): boolean {
   return canonicalJson(strip(live)) === canonicalJson(strip(bundled));
 }
 
-/** Every proof on the list must name a verification method the did.json publishes. */
+/** The list carries exactly one proof, and it names a verification method the
+ *  did.json publishes. One proof, because the cryptographic check passes when any
+ *  one proof of a set verifies: an extra proof would never be checked. */
 function assertProofKeysPublished(list: any, didDoc: any, url: string): void {
   const proofs = Array.isArray(list?.proof) ? list.proof : list?.proof ? [list.proof] : [];
   if (proofs.length === 0) {
     throw new DriftError(`status list ${url} carries no proof — refusing to serve signing endpoints`);
+  }
+  if (proofs.length > 1) {
+    throw new DriftError(`status list ${url} carries ${proofs.length} proofs, expected exactly one — refusing to serve signing endpoints`);
   }
   const published = new Set((didDoc?.verificationMethod ?? []).map((m: any) => m.id));
   for (const p of proofs) {

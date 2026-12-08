@@ -6,7 +6,7 @@
 
 import path from "node:path";
 
-import type { KeyEntry } from "../keys/registry.ts";
+import { type KeyEntry, verificationMethodId } from "../keys/registry.ts";
 
 export type StatusSignerMode = "kms" | "local";
 
@@ -59,11 +59,12 @@ export function parseSignStatusListArgs(argv: readonly string[]): SignStatusList
   return { list, signer, out };
 }
 
-/** Resolves a dry-run output path and refuses anything under the served status/
- *  tree. Relative paths resolve against `base`. */
-export function refuseStatusOutPath(out: string, base: string): string {
-  const resolved = path.resolve(base, out);
-  const served = path.resolve(base, "status") + path.sep;
+/** Resolves a dry-run output path and refuses anything under the repo's served
+ *  status/ tree. Relative paths resolve against `cwd`; the served tree is always
+ *  `<repo>/status/`, wherever the run starts. */
+export function refuseStatusOutPath(out: string, cwd: string, repo: string): string {
+  const resolved = path.resolve(cwd, out);
+  const served = path.resolve(repo, "status") + path.sep;
   if (resolved.startsWith(served)) {
     throw new Error(`--out ${resolved} is under status/ (the served tree) — a dry run must not land there`);
   }
@@ -73,7 +74,7 @@ export function refuseStatusOutPath(out: string, base: string): string {
 /** The signing key must be published in the committed did.json, under its
  *  fragment, with the same public key the registry holds. */
 export function assertKeyPublished(key: KeyEntry, did: any): void {
-  const id = `did:web:credentials.andamio.io#${key.fragment}`;
+  const id = verificationMethodId(key);
   const vm = (did?.verificationMethod ?? []).find((m: any) => m.id === id);
   if (!vm) {
     throw new Error(`${id} is not published in the committed did.json — refusing to sign with it`);

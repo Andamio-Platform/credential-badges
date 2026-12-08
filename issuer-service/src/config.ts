@@ -7,10 +7,10 @@
 // read — never derived from request input. The issuer DID is a fixed
 // server-side constant with no fallback key/DID path.
 
-import { findKeyByKmsName, loadKeyRegistry, type KeyEntry } from "../../keys/registry.ts";
+import { activeKeyFromEnv, ISSUER_DID, loadKeyRegistry, STATUS_LIST_ORIGIN, type KeyEntry } from "../../keys/registry.ts";
 
-export const ISSUER_DID = "did:web:credentials.andamio.io";
-export const STATIC_HOST = "https://credentials.andamio.io";
+export { ISSUER_DID };
+export const STATIC_HOST = STATUS_LIST_ORIGIN;
 export const DID_JSON_URL = `${STATIC_HOST}/.well-known/did.json`;
 export const ANDAMIO_CONTEXT_URL = `${STATIC_HOST}/context/v1.jsonld`;
 export const SCAN_URL = "https://andamioscan.io";
@@ -51,19 +51,13 @@ export function loadConfig(
   }
   // Both modes name their signing key: the registry entry supplies the fragment,
   // status list and bit, so an ephemeral run emits the same status entry shape.
-  const kmsKeyVersionName = env.KMS_KEY_VERSION_NAME ?? null;
-  if (!kmsKeyVersionName) {
-    throw new Error(
-      "KMS_KEY_VERSION_NAME is required (full CryptoKeyVersion resource name; it must be in keys/registry.json)",
-    );
-  }
-  // An unregistered key version throws here: the service never boots a signer
-  // whose fragment, status list and bit it does not know.
-  const key = findKeyByKmsName(registry, kmsKeyVersionName);
+  // A missing or unregistered key version throws here: the service never boots
+  // a signer whose fragment, status list and bit it does not know.
+  const key = activeKeyFromEnv(env, registry);
   return {
     port: Number(env.PORT ?? 8080),
     signerMode,
-    kmsKeyVersionName,
+    kmsKeyVersionName: key.kmsKeyVersionName,
     key,
   };
 }

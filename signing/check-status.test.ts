@@ -37,6 +37,15 @@ test("a non-integer statusListIndex is REFUSED, never silently read as bit 0", a
   }
 });
 
+test("a statusListIndex other than the signing key's registry bit is REFUSED", async () => {
+  const checkStatus = makeCheckStatus(KEY, "committed");
+  const result = await checkStatus(
+    credentialWithStatus({ ...statusListEntry(KEY), statusListIndex: String(KEY.statusListBit + 1) }),
+  );
+  assert.equal(result.verified, false);
+  assert.match(String((result as any).error), /registry/);
+});
+
 test("a credential with no credentialStatus passes through", async () => {
   const checkStatus = makeCheckStatus(KEY, "committed");
   assert.deepEqual(await checkStatus({ credential: {} } as any), { verified: true });

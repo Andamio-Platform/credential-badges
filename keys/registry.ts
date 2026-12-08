@@ -69,7 +69,8 @@ export function parseKeyRegistry(doc: unknown): KeyEntry[] {
   }
   const names = new Set<string>();
   const fragments = new Set<string>();
-  const positions = new Set<string>();
+  const files = new Set<string>();
+  let previousEpoch: string | undefined;
   return list.map((raw: any, i: number): KeyEntry => {
     const where = `keys[${i}]:`;
     if (typeof raw !== "object" || raw === null) fail(`${where} must be an object`);
@@ -93,11 +94,16 @@ export function parseKeyRegistry(doc: unknown): KeyEntry[] {
     }
     if (names.has(entry.kmsKeyVersionName)) fail(`${where} duplicate kmsKeyVersionName`);
     if (fragments.has(entry.fragment)) fail(`${where} duplicate fragment ${entry.fragment}`);
-    const pos = `${entry.statusListFile}#${bit}`;
-    if (positions.has(pos)) fail(`${where} duplicate status-list position ${pos}`);
+    // One list per key: a list's validFrom and proof date come from its key.
+    if (files.has(entry.statusListFile)) fail(`${where} duplicate statusListFile ${entry.statusListFile} (one list per key)`);
+    // Registry order is publish order (did.json lists keys in this order).
+    if (previousEpoch !== undefined && entry.epochStart <= previousEpoch) {
+      fail(`${where} epochStart ${entry.epochStart} must be later than the previous key's ${previousEpoch} (keys are listed oldest first)`);
+    }
     names.add(entry.kmsKeyVersionName);
     fragments.add(entry.fragment);
-    positions.add(pos);
+    files.add(entry.statusListFile);
+    previousEpoch = entry.epochStart;
     return entry;
   });
 }

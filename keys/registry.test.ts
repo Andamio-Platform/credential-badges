@@ -110,11 +110,27 @@ test("parse refuses a duplicate did.json fragment", () => {
   );
 });
 
-test("parse refuses two keys sharing a status-list file and bit", () => {
-  assert.throws(
-    () => parseKeyRegistry(registryOf(entry(), entry({ kmsKeyVersionName: KMS_NAME.replace("/1", "/2"), fragment: "key-2026-08" }))),
-    /duplicate status-list position/,
-  );
+test("parse refuses two keys sharing a status-list file, whatever their bits (one list per key)", () => {
+  const second = { kmsKeyVersionName: KMS_NAME.replace("/1", "/2"), fragment: "key-2026-08", epochStart: "2026-08-01T00:00:00Z" };
+  for (const statusListBit of [0, 1]) {
+    assert.throws(
+      () => parseKeyRegistry(registryOf(entry(), entry({ ...second, statusListBit }))),
+      /duplicate statusListFile/,
+    );
+  }
+});
+
+test("parse refuses keys whose epochStart does not increase (registry order is publish order)", () => {
+  const second = {
+    kmsKeyVersionName: KMS_NAME.replace("/1", "/2"),
+    fragment: "key-2026-08",
+    statusListFile: "status/key-epoch-2026-08.json",
+    statusListBit: 1,
+  };
+  assert.equal(parseKeyRegistry(registryOf(entry(), entry({ ...second, epochStart: "2026-08-01T00:00:00Z" }))).length, 2);
+  for (const epochStart of ["2026-07-01T00:00:00Z", "2026-06-01T00:00:00Z"]) {
+    assert.throws(() => parseKeyRegistry(registryOf(entry(), entry({ ...second, epochStart }))), /must be later/);
+  }
 });
 
 test("parse refuses a field that is missing", () => {

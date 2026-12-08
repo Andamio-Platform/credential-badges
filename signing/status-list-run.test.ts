@@ -56,10 +56,14 @@ test("parse: a local dry run requires --out; repeated single-value flags are ref
 });
 
 test("out guard: a dry-run output may not land under status/ (the served tree)", () => {
-  assert.throws(() => refuseStatusOutPath(join(REPO, "status", "key-epoch-2026-12.json"), REPO), /status\//);
-  assert.throws(() => refuseStatusOutPath("status/x.json", REPO), /status\//);
-  const ok = refuseStatusOutPath("out/status-list-dry.json", REPO);
+  assert.throws(() => refuseStatusOutPath(join(REPO, "status", "key-epoch-2026-12.json"), REPO, REPO), /status\//);
+  assert.throws(() => refuseStatusOutPath("status/x.json", REPO, REPO), /status\//);
+  const ok = refuseStatusOutPath("out/status-list-dry.json", REPO, REPO);
   assert.equal(ok, join(REPO, "out", "status-list-dry.json"));
+  // npm runs sign:status from signing/: the served tree is still <repo>/status/.
+  const signingDir = join(REPO, "signing");
+  assert.throws(() => refuseStatusOutPath("../status/key-epoch-2026-07.json", signingDir, REPO), /status\//);
+  assert.equal(refuseStatusOutPath("status/x.json", signingDir, REPO), join(signingDir, "status", "x.json"));
 });
 
 test("published-key check: the signing key must be in the committed did.json with the same multibase", () => {

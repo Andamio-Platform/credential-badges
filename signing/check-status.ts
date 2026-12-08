@@ -5,15 +5,15 @@
 // subject credential (which now emits its key-epoch BitstringStatusListEntry)
 // needs this hook in every loopback verify.
 //
-// STATUS-LIST SOURCE — the documented pre-deploy override:
-//   - "committed" (default until the deploy ships): the status list URL
-//     (https://credentials.andamio.io/status/key-epoch-2026-07.json) is NOT
-//     live yet — this PR is what puts the file on the static host. Fetching it
-//     would 404. The check instead reads the COMMITTED status/ file — the
-//     exact bytes the deploy will serve. The live re-check happens post-tag
-//     (deploy checklist in the PR body): flip to "live" and re-run.
-//   - "live": fetch the status list from its production URL (the post-deploy
+// STATUS-LIST SOURCE — one list per signing key (keys/registry.json):
+//   - "committed" (default): read the key's list from the repo's status/ tree,
+//     the exact bytes the next static deploy will serve. Used before a list is
+//     live (a new key's list 404s until its deploy ships) and by hermetic tests.
+//   - "live": fetch the key's list from its production URL (the post-deploy
 //     posture; no disk involved).
+//
+// The entry must point at the signing key's own list and registry bit; any
+// other list or bit is refused.
 //
 // Scope note (same boundary as the rung-1 spike): this check verifies the
 // STATUS BIT, not the status list credential's own proof — that artifact's

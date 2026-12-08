@@ -44,7 +44,7 @@ import { createHash } from "node:crypto";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { KEY_VERSION_REGION_END, loadKeyRegistry } from "../keys/registry.ts";
+import { KEY_VERSION_REGION_END, loadKeyRegistry, STATUS_LIST_ORIGIN } from "../keys/registry.ts";
 import {
   SUSPENDED_KEY_VERSION_POSITIONS,
   STATUS_LIST_BIT_LENGTH,
@@ -57,7 +57,7 @@ import {
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-export const STATUS_HOST = "https://credentials.andamio.io";
+export const STATUS_HOST = STATUS_LIST_ORIGIN;
 
 export const FLIP_PURPOSES = ["compromised-key", "restore"] as const;
 export type FlipPurpose = (typeof FLIP_PURPOSES)[number];
@@ -260,7 +260,7 @@ is the full runbook — cache windows, cross-verifier reads, DID-doc response):
 
   4. Prove coherence locally, then ship via reviewed PR + tag deploy
      (CODEOWNERS gates /status/** and this tool; only a v* tag deploys):
-       node --experimental-strip-types --test signing/*.test.ts tools/*.test.ts
+       node --experimental-strip-types --test keys/*.test.ts signing/*.test.ts tools/*.test.ts
        git checkout -b <flip-branch> && git commit && git push -u origin HEAD
        # after merge:  git tag vX.Y.Z && git push origin vX.Y.Z
 

@@ -16,10 +16,11 @@ import { loadKeyRegistry } from "../../keys/registry.ts";
 import { issueWith } from "../src/issue.ts";
 import { makeDocumentLoader } from "../src/document-loader.ts";
 import { makeEphemeralSigner } from "../src/signer.ts";
-import { fixture } from "./helpers.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const LIVE_DID = fixture("live-did.json");
+// The live did.json is the committed one: every registry key is published, so
+// the suite holds whichever key signed the committed status list.
+const LIVE_DID = JSON.parse(readFileSync(path.join(HERE, "..", "..", ".well-known", "did.json"), "utf8"));
 const VM_ID = "did:web:credentials.andamio.io#key-2026-07";
 // The active key comes from the registry, the same entry the issuer boots with.
 const KEY = loadKeyRegistry()[0];
@@ -366,6 +367,23 @@ test("REFUSES when the live list's proof names a verification method the live di
       log: () => {},
     }),
     (e: any) => e instanceof DriftError && /proof verificationMethod .*key-retired.*not published/.test(e.message),
+  );
+});
+
+test("REFUSES a live list carrying a valid proof plus a second proof (exactly one proof)", async () => {
+  const extra = structuredClone(COMMITTED_STATUS);
+  const proofs = Array.isArray(extra.proof) ? extra.proof : [extra.proof];
+  extra.proof = [proofs[0], { ...proofs[0], proofValue: "z" + "1".repeat(20) }];
+  await assert.rejects(
+    runStartupDriftCheck({
+      key: KEY,
+      getOwnPublicKeyMultibase: async () => LIVE_MULTIBASE,
+      fetchImpl: fetchServing({ ...LIVE_URLS, [STATUS_URL]: extra }),
+      retryDelaysMs: [],
+      bundledStatusListCredential: COMMITTED_STATUS,
+      log: () => {},
+    }),
+    (e: any) => e instanceof DriftError && /2 proofs, expected exactly one/.test(e.message),
   );
 });
 

@@ -31,6 +31,7 @@ env:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Refuse to run until the required repo variables exist
         run: |
@@ -144,7 +145,7 @@ jobs:
           vm = p['verificationMethod']
           registered = {'did:web:credentials.andamio.io#' + k['fragment'] for k in json.load(open('keys/registry.json'))['keys']}
           assert vm in registered, ('proof verificationMethod not in keys/registry.json', vm)
-          did = json.load(urllib.request.urlopen('https://credentials.andamio.io/.well-known/did.json'))
+          did = json.load(urllib.request.urlopen('https://credentials.andamio.io/.well-known/did.json', timeout=15))
           assert vm in {m['id'] for m in did['verificationMethod']}, ('verificationMethod not published in live did.json', vm)
           assert p['cryptosuite'] == 'eddsa-rdfc-2022', p
           assert 'https://credentials.andamio.io/context/v1.jsonld' in d['@context'], d['@context']
