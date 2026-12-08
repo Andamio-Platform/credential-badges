@@ -31,7 +31,7 @@
 //      bundled committed context (signing under a drifted context produces
 //      signatures third parties cannot reproduce). Same bounded retry, same
 //      bundled fallback semantics, same 4xx-is-drift classification.
-//   5. ACTIVE-KEY STATUS LIST (tier-2 review F2, D3): only the ACTIVE key's
+//   5. ACTIVE-KEY STATUS LIST: only the ACTIVE key's
 //      status list is checked, never another key's. The live list must equal
 //      the bundled copy in every field except `proof` (same retry / fallback /
 //      4xx-is-drift classification). Its proof must name a verification method
@@ -228,7 +228,7 @@ export async function runStartupDriftCheck(deps: DriftCheckDeps): Promise<{
     );
   }
 
-  // 5. Active-key status list (tier-2 review F2, D3): only this key's list is
+  // 5. Active-key status list: only this key's list is
   // checked. Live must equal the bundled copy except for its proof, its proof
   // must name a published verification method, and the ACTIVE key's own bit
   // must read 0 (fresh) — booting a signer whose key epoch is suspended would
@@ -260,7 +260,7 @@ export async function runStartupDriftCheck(deps: DriftCheckDeps): Promise<{
   }
   if (statusBitAt(decodeStatusList(encodedList), key.statusListBit) !== 0) {
     throw new DriftError(
-      `active key ${key.fragment} is SUSPENDED (status bit ${key.statusListBit} = 1 in ${STATUS_LIST_URL}) — refusing to serve signing endpoints (see andamio-ops/runbooks/credential-badges/key-compromise.md)`,
+      `active key ${key.fragment} is SUSPENDED (status bit ${key.statusListBit} = 1 in ${STATUS_LIST_URL}) — refusing to serve signing endpoints (see the operator's key-compromise runbook)`,
     );
   }
 

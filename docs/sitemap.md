@@ -27,7 +27,7 @@ verification for every badge already issued.
 | `/.well-known/did.json` | `.well-known/did.json` | yes — on key rotation | The `did:web:credentials.andamio.io` document. Publishes the issuer signing keys (`#key-2026-07`, `#key-2026-12`) |
 | `/did.json` | same file | yes | Bare-domain alias. Some resolvers fetch here instead of `/.well-known/`; the 1EdTech validator is one |
 | `/issuer` | `issuer/profile.jsonld` | yes | Hosted OB 3.0 issuer Profile, typed `["Profile","AttestationHost"]`. Extensionless, served as `application/ld+json` |
-| `/status/key-epoch-2026-07.json` | `status/` | yes — **this is the kill switch** | Signed `BitstringStatusList` for key-2026-07 (bit 0). Flipping a bit suspends every credential signed under that key — see the key-compromise runbook in the private `andamio-ops` repo |
+| `/status/key-epoch-2026-07.json` | `status/` | yes — **this is the kill switch** | Signed `BitstringStatusList` for key-2026-07 (bit 0). Flipping a bit suspends every credential signed under that key — see the operator's key-compromise runbook (not public) |
 | `/status/key-epoch-2026-12.json` | `status/` | yes — **this is the kill switch** | Signed `BitstringStatusList` for key-2026-12 (bit 0). Same semantics as the 2026-07 list; one list per registered key |
 
 ## Credential pages — 58 of each

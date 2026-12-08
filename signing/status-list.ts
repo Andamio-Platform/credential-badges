@@ -44,8 +44,8 @@ export const STATUS_LIST_BIT_LENGTH = 131_072;
 // fresh. Keyed by status-list file (as in keys/registry.json): each signing key
 // has its own list, so a suspension applies only to the list that names it. A
 // list with no entry has no suspended positions. Changed ONLY through the
-// key-compromise kill-switch (tools/flip-status-bit.ts + the key-compromise
-// runbook in the private `andamio-ops` repo): the flip PR moves this constant,
+// key-compromise kill-switch (tools/flip-status-bit.ts + the operator's
+// key-compromise runbook, not public): the flip PR moves this constant,
 // the re-signed status/ artifact, and the sha pin in status-list.test.ts
 // together, and CI enforces their coherence — the served list can never
 // silently disagree with the declared suspension state.
