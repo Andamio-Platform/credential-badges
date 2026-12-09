@@ -28,7 +28,7 @@ It does carry a credential subject, whose identifier is the *achievement itself*
 The signed credential asserting that one named holder earned one specific badge. Identified by badge *and* holder, because a badge coordinate alone does not identify a credential — a single badge routinely has many holders. Carries the holder's Access Token alias by necessity; a shared, holder-agnostic address can never serve one truthfully.
 
 ### Key-Epoch Status List
-The revocation/suspension status credential covering everything signed under one signing-key epoch. Mutable **by design** — the key-compromise kill-switch flips its bits in an emergency — so it is deliberately excluded from byte-freeze invariants that protect other published artifacts.
+The revocation/suspension status credential for one signing key: each registered key has its own list, and the key's bit sits in that list (`keys/registry.json`). Any published key may sign any list; the list's `validFrom` dates the key it covers and its proof dates the key that signed it. Mutable **by design** — the key-compromise kill-switch flips its bits in an emergency — so it is deliberately excluded from byte-freeze invariants that protect other published artifacts.
 
 ## Integrity invariants and processes
 
@@ -40,7 +40,7 @@ The enforced invariant that a published, versioned artifact's bytes never change
 The pinned fingerprint of a signed artifact's canonical RDF form. It changes only alongside a legitimate re-sign of the covered artifact; a pin that moves on its own means the canonicalization pipeline drifted — a defect, not an update.
 
 ### Drift Check
-Fail-closed verification that the live, publicly served copy of a trust artifact equals the committed/bundled copy. The issuer refuses to boot on a mismatch or a missing live artifact; the signing path refuses to canonicalize. Unreachability degrades to a warning; a confirmed mismatch never does.
+Fail-closed verification that the live, publicly served copy of a trust artifact equals the committed/bundled copy. For a status list the comparison leaves out the `proof`, which must instead verify against a key published in the live `did.json`, so a re-sign by another published key is not drift. The issuer refuses to boot on a mismatch or a missing live artifact; the signing path refuses to canonicalize. Unreachability degrades to a warning; a confirmed mismatch never does.
 
 ### Validation Gate
 The refusal to produce a batch of signed artifacts until exactly one has been checked against the external reference validator at zero errors and zero warnings. A spec permitting or recommending a shape is a hypothesis this gate tests, not a substitute for it: the written standard and the implementation the ecosystem runs are independent authorities that can disagree, and the running one is what rejects an artifact in someone else's pipeline.

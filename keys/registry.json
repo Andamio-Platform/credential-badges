@@ -1,0 +1,20 @@
+{
+  "keys": [
+    {
+      "kmsKeyVersionName": "projects/andamio-credentials/locations/us-central1/keyRings/credential-badges-issuer/cryptoKeys/vc-sign-ed25519/cryptoKeyVersions/1",
+      "fragment": "key-2026-07",
+      "statusListFile": "status/key-epoch-2026-07.json",
+      "statusListBit": 0,
+      "epochStart": "2026-07-01T00:00:00Z",
+      "publicKeyMultibase": "z6Mkhnh1woBUSSQHjknh8jvjKax5hNAEZ37LEfWfnC2FYjt7"
+    },
+    {
+      "kmsKeyVersionName": "projects/andamio-credentials/locations/europe-west4/keyRings/credential-badges-issuer-eu/cryptoKeys/vc-sign-ed25519-eu/cryptoKeyVersions/1",
+      "fragment": "key-2026-12",
+      "statusListFile": "status/key-epoch-2026-12.json",
+      "statusListBit": 0,
+      "epochStart": "2026-12-01T00:00:00Z",
+      "publicKeyMultibase": "z6MkwVZi8ffxScv21qvgyeQeXdJcvVQz2f8SBN5tnEn6SHiX"
+    }
+  ]
+}

@@ -31,10 +31,25 @@ import {
   clearContextCache,
 } from "./document-loader.ts";
 import { makeKmsSigner, issueWith, verifyWith } from "./sign.ts";
+import { activeKeyFromEnv } from "../keys/registry.ts";
+import { assertResignKey } from "./status-list-run.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 async function main() {
+  // The signing key comes from configuration.
+  const key = activeKeyFromEnv();
+
+  const artifactFile = path.join(HERE, "signed-credential.json");
+  const committedBytes = await fs.readFile(artifactFile, "utf8");
+  const committed = JSON.parse(committedBytes);
+  const committedProof = Array.isArray(committed.proof)
+    ? committed.proof[0]
+    : committed.proof;
+
+  // A re-sign only reproduces the artifact under the key that signed it. Refuse
+  // before the gate and the KMS call when the configured key is another one.
+  assertResignKey(committed, key);
   await clearContextCache();
 
   // THE GATE — same rule as sign.ts: zero KMS operations unless the live
@@ -44,17 +59,10 @@ async function main() {
     `anchor gate PASSED: ${anchor.courseId}.${anchor.sltHash} (tx ${anchor.claimTxHash})`,
   );
 
-  const artifactFile = path.join(HERE, "signed-credential.json");
-  const committedBytes = await fs.readFile(artifactFile, "utf8");
-  const committed = JSON.parse(committedBytes);
-  const committedProof = Array.isArray(committed.proof)
-    ? committed.proof[0]
-    : committed.proof;
-
   // The exact signed document: the committed artifact minus its proof.
   const { proof: _proof, ...credential } = committed;
 
-  const inner = makeKmsSigner();
+  const inner = makeKmsSigner(key);
   let kmsSignCalls = 0;
   const signer = {
     ...inner,
@@ -75,7 +83,7 @@ async function main() {
     committedProof.created,
   );
   console.log(`KMS asymmetric-sign calls: ${kmsSignCalls}`);
-  await verifyWith(signed, loader, makeCheckStatus());
+  await verifyWith(signed, loader, makeCheckStatus(key));
 
   if (!Array.isArray(signed.proof)) signed.proof = [signed.proof];
   const resignedBytes = JSON.stringify(signed, null, 2) + "\n";

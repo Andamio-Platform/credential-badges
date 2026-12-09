@@ -16,11 +16,14 @@ import { cryptosuite as eddsaRdfc2022 } from "@digitalbazaar/eddsa-rdfc-2022-cry
 import * as vc from "@digitalbazaar/vc";
 
 import { makeCheckStatus, type StatusListSource } from "./check-status.ts";
+import { activeKeyFromEnv } from "../keys/registry.ts";
 import { makeDocumentLoader } from "./document-loader.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 async function main() {
+  // The signing key comes from configuration: its status list is checked.
+  const key = activeKeyFromEnv();
   const file = path.join(HERE, "signed-credential.json");
   const credential = JSON.parse(await fs.readFile(file, "utf8"));
 
@@ -38,7 +41,7 @@ async function main() {
     credential,
     suite,
     documentLoader: makeDocumentLoader(),
-    checkStatus: makeCheckStatus(statusSource),
+    checkStatus: makeCheckStatus(key, statusSource),
   });
 
   const proof = Array.isArray(credential.proof) ? credential.proof[0] : credential.proof;

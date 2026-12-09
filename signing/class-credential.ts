@@ -54,14 +54,11 @@ import { fileURLToPath } from "node:url";
 
 import { PRODUCTION_CONTEXTS, ISSUER_DID } from "./map-credential.ts";
 import { statusListEntry } from "./status-list.ts";
+import type { KeyEntry } from "../keys/registry.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "..");
 const REGISTRY_PATH = path.join(REPO, "generator", "credentials.json");
-
-/** The signing-key epoch this definition is published under. Deterministic by
- *  design — see the `validFrom` note in the module header. */
-export const KEY_EPOCH_PUBLISHED = "2026-07-01T00:00:00Z";
 
 const COURSE_ID_RE = /^[0-9a-f]{56}$/;
 const SLT_HASH_RE = /^[0-9a-f]{64}$/;
@@ -114,7 +111,7 @@ function assertRegistered(rec: BadgeRecord): BadgeRecord {
  *  come from the registry rather than the caller, so a caller cannot inject
  *  text into a signed artifact.
  */
-export function buildClassCredential(rec: BadgeRecord, network: string): unknown {
+export function buildClassCredential(rec: BadgeRecord, network: string, key: KeyEntry): unknown {
   const badge = assertRegistered(rec);
   const { course_id: courseId, slt_hash: sltHash } = badge;
   const courseTitle = badge.course_title;
@@ -132,9 +129,9 @@ export function buildClassCredential(rec: BadgeRecord, network: string): unknown
       description:
         "Andamio is the protocol-layer attestation host for a multi-party credential process. The substantive authority for any credential issued through Andamio is split across the course owner (the Access Token holder who created the course), the assessor (the teacher who evaluated the work), and the Cardano chain (the immutable record). Andamio's cryptographic signature attests that this multi-party process completed correctly on-chain. It does not claim authority over what the credential means.",
     },
-    // Required by the OB 3.0 schema. Pinned to the signing-key epoch rather
-    // than wall-clock so re-signing is byte-stable.
-    validFrom: KEY_EPOCH_PUBLISHED,
+    // Required by the OB 3.0 schema. Pinned to the SIGNING key's epoch start
+    // (keys/registry.json) rather than wall-clock, so re-signing is byte-stable.
+    validFrom: key.epochStart,
     name: moduleTitle,
     // The prose is the mitigation the machine-readable shape cannot provide.
     description:
@@ -174,6 +171,6 @@ export function buildClassCredential(rec: BadgeRecord, network: string): unknown
     ],
     // Key-epoch suspension signal — the kill-switch covers definitions as well
     // as assertions: one bit flip disowns both.
-    credentialStatus: statusListEntry(),
+    credentialStatus: statusListEntry(key),
   };
 }

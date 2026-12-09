@@ -1,34 +1,39 @@
 // Deterministic regenerator for `.well-known/did.json`.
 //
-// SOURCE OF TRUTH: the KMS Ed25519 signing key's public key.
+// SOURCE OF TRUTH: keys/registry.json. Every key it lists is published, in
+// registry order. A retired key's public key is committed data here; only the
+// ACTIVE key (KMS_KEY_VERSION_NAME) can be re-read from KMS, and only with
+// --from-kms, where the fetched key must equal the committed one.
 // The committed `.well-known/did.json` is this tool's OUTPUT — regenerate it
-// here, never hand-edit the key. `tools/did-pin.test.ts` fails CI if the
-// committed file ever drifts from KMS version 1.
+// here, never hand-edit it. `tools/did-pin.test.ts` fails CI if the committed
+// file drifts from the pinned keys.
 //
-// Pipeline (the only net-new step vs. the spike is the SPKI strip):
+// Pipeline (per key):
 //   SPKI DER (from a PEM) -> raw 32-byte Ed25519 pubkey
 //     -> 0xed01 multicodec prefix -> base58btc -> `publicKeyMultibase` -> did.json
 //
-// Pure and DETERMINISTIC: same key in => byte-identical did.json out. No
+// Pure and DETERMINISTIC: same registry in => byte-identical did.json out. No
 // timestamps, no randomness. The base58btc + multicodec logic mirrors the
 // spruce-verified encoder in `archive/src/keys.ts` (kept dependency-free on
 // purpose — this is a trust-critical, CODEOWNERS-gated path).
 //
 // Usage (regenerate the committed file):
-//   gcloud kms keys versions get-public-key <version> \
-//     --location <location> --keyring <keyring> \
-//     --key <key> --project <project> \
-//     | npm run --prefix tools gen > .well-known/did.json
-//   # offline:   cat key.pem | node tools/gen-did-json.ts
-//   # convenience: node tools/gen-did-json.ts --from-kms   (shells out to gcloud)
+//   node --experimental-strip-types tools/gen-did-json.ts > .well-known/did.json
+//   # cross-check the active key against KMS (needs gcloud + KMS_KEY_VERSION_NAME):
+//   node --experimental-strip-types tools/gen-did-json.ts --from-kms > .well-known/did.json
 
-import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
-export const DID = "did:web:credentials.andamio.io";
-export const KEY_FRAGMENT = "key-2026-07";
-export const VERIFICATION_METHOD_ID = `${DID}#${KEY_FRAGMENT}`;
+import {
+  activeKeyFromEnv,
+  ISSUER_DID,
+  kmsGcloudArgs,
+  loadKeyRegistry,
+  type KeyEntry,
+} from "../keys/registry.ts";
+
+export const DID = ISSUER_DID;
 
 // An Ed25519 SubjectPublicKeyInfo is a fixed 44-byte DER structure: a 12-byte
 // header (SEQUENCE { SEQUENCE { OID 1.3.101.112 } BIT STRING }) then the raw
@@ -121,27 +126,27 @@ export function multibaseToRawPublicKey(multibase: string): Uint8Array {
   return decoded.subarray(2);
 }
 
-export function buildDidDocument(publicKeyMultibase: string) {
+/** A did.json document publishing every given key, in the order given. The
+ *  verificationMethod and assertionMethod lists both follow that order. */
+export function buildDidDocument(
+  keys: readonly Pick<KeyEntry, "fragment" | "publicKeyMultibase">[],
+  did: string = DID,
+) {
+  const ids = keys.map((k) => `${did}#${k.fragment}`);
   return {
     "@context": [
       "https://www.w3.org/ns/did/v1",
       "https://w3id.org/security/multikey/v1",
     ],
-    id: DID,
-    verificationMethod: [
-      {
-        id: VERIFICATION_METHOD_ID,
-        type: "Multikey",
-        controller: DID,
-        publicKeyMultibase,
-      },
-    ],
-    assertionMethod: [VERIFICATION_METHOD_ID],
+    id: did,
+    verificationMethod: keys.map((k, i) => ({
+      id: ids[i],
+      type: "Multikey",
+      controller: did,
+      publicKeyMultibase: k.publicKeyMultibase,
+    })),
+    assertionMethod: ids,
   };
-}
-
-export function didDocumentFromPem(pem: string) {
-  return buildDidDocument(rawPublicKeyToMultibase(spkiPemToRawPublicKey(pem)));
 }
 
 // Serialize exactly as the committed file: 2-space indent + trailing newline.
@@ -149,19 +154,21 @@ export function serializeDidDocument(doc: unknown): string {
   return JSON.stringify(doc, null, 2) + "\n";
 }
 
-export const KMS_GET_PUBKEY_ARGS = [
-  "kms", "keys", "versions", "get-public-key", "1",
-  "--location", "us-central1",
-  "--keyring", "credential-badges-issuer",
-  "--key", "vc-sign-ed25519",
-  "--project", "andamio-credentials",
-];
-
 function main(): void {
-  const pem = process.argv.includes("--from-kms")
-    ? execFileSync("gcloud", KMS_GET_PUBKEY_ARGS, { encoding: "utf8" })
-    : readFileSync(0, "utf8"); // stdin
-  process.stdout.write(serializeDidDocument(didDocumentFromPem(pem)));
+  const keys = loadKeyRegistry();
+  if (process.argv.includes("--from-kms")) {
+    // Only the active key is read from KMS. Refuse to generate if it no longer
+    // matches the key the registry commits for it.
+    const active = activeKeyFromEnv(process.env, keys);
+    const pem = execFileSync("gcloud", kmsGcloudArgs(active.kmsKeyVersionName).getPublicKey, { encoding: "utf8" });
+    const fetched = rawPublicKeyToMultibase(spkiPemToRawPublicKey(pem));
+    if (fetched !== active.publicKeyMultibase) {
+      throw new Error(
+        `KMS key ${active.kmsKeyVersionName} publishes ${fetched}, but the registry commits ${active.publicKeyMultibase} for #${active.fragment} — refusing to generate`,
+      );
+    }
+  }
+  process.stdout.write(serializeDidDocument(buildDidDocument(keys)));
 }
 
 const invokedDirectly =

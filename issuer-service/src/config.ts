@@ -7,8 +7,10 @@
 // read — never derived from request input. The issuer DID is a fixed
 // server-side constant with no fallback key/DID path.
 
-export const ISSUER_DID = "did:web:credentials.andamio.io";
-export const STATIC_HOST = "https://credentials.andamio.io";
+import { activeKeyFromEnv, ISSUER_DID, loadKeyRegistry, STATUS_LIST_ORIGIN, type KeyEntry } from "../../keys/registry.ts";
+
+export { ISSUER_DID };
+export const STATIC_HOST = STATUS_LIST_ORIGIN;
 export const DID_JSON_URL = `${STATIC_HOST}/.well-known/did.json`;
 export const ANDAMIO_CONTEXT_URL = `${STATIC_HOST}/context/v1.jsonld`;
 export const SCAN_URL = "https://andamioscan.io";
@@ -31,25 +33,31 @@ export interface Config {
    * Full KMS CryptoKeyVersion resource name, e.g.
    * projects/<p>/locations/<region>/keyRings/<keyring>/cryptoKeys/<key>/cryptoKeyVersions/<n>
    *
-   * REQUIRED in kms mode, deliberately with NO default.
+   * REQUIRED in every mode, deliberately with NO default. It must be an entry in
+   * keys/registry.json, or loadConfig refuses.
    */
-  kmsKeyVersionName: string | null;
+  kmsKeyVersionName: string;
+  /** The keys/registry.json entry for kmsKeyVersionName, in every mode. */
+  key: KeyEntry;
 }
 
-export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+export function loadConfig(
+  env: NodeJS.ProcessEnv = process.env,
+  registry: readonly KeyEntry[] = loadKeyRegistry(),
+): Config {
   const signerMode = (env.SIGNER_MODE ?? "kms") as SignerMode;
   if (signerMode !== "kms" && signerMode !== "ephemeral") {
     throw new Error(`SIGNER_MODE must be "kms" or "ephemeral", got ${JSON.stringify(env.SIGNER_MODE)}`);
   }
-  const kmsKeyVersionName = env.KMS_KEY_VERSION_NAME ?? null;
-  if (signerMode === "kms" && !kmsKeyVersionName) {
-    throw new Error(
-      "KMS_KEY_VERSION_NAME is required in kms mode (full CryptoKeyVersion resource name; no default is baked in)",
-    );
-  }
+  // Both modes name their signing key: the registry entry supplies the fragment,
+  // status list and bit, so an ephemeral run emits the same status entry shape.
+  // A missing or unregistered key version throws here: the service never boots
+  // a signer whose fragment, status list and bit it does not know.
+  const key = activeKeyFromEnv(env, registry);
   return {
     port: Number(env.PORT ?? 8080),
     signerMode,
-    kmsKeyVersionName,
+    kmsKeyVersionName: key.kmsKeyVersionName,
+    key,
   };
 }

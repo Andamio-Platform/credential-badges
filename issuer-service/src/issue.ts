@@ -11,7 +11,7 @@ import jsigs from "jsonld-signatures";
 import { isKnownUrnIdDataModelError } from "./issue-error.ts";
 import type { RawSigner } from "./signer.ts";
 import type { DocumentLoader } from "./document-loader.ts";
-import { decodeStatusList, statusBitAt, STATUS_LIST_URL } from "./status-list.ts";
+import { decodeStatusList, statusBitAt } from "./status-list.ts";
 
 export async function issueWith(
   credential: any,
@@ -46,7 +46,11 @@ export async function issueWith(
  *  credential is injected (the committed repo status/ file in production —
  *  the same bytes the static host serves; a fixture in tests). Ported from
  *  spike/signer-spike/check-status.ts. */
-export function makeCheckStatus(statusListCredential: any) {
+export function makeCheckStatus(
+  statusListCredential: any,
+  expectedStatusListUrl: string,
+  expectedStatusListIndex: number,
+) {
   return async function checkStatus({ credential }: { credential: any }) {
     const status = credential.credentialStatus;
     if (!status) return { verified: true };
@@ -54,9 +58,9 @@ export function makeCheckStatus(statusListCredential: any) {
       if (status.type !== "BitstringStatusListEntry") {
         throw new Error(`unsupported credentialStatus type: ${status.type}`);
       }
-      if (status.statusListCredential !== STATUS_LIST_URL) {
+      if (status.statusListCredential !== expectedStatusListUrl) {
         throw new Error(
-          `credentialStatus points at ${status.statusListCredential}, expected ${STATUS_LIST_URL}`,
+          `credentialStatus points at ${status.statusListCredential}, expected ${expectedStatusListUrl}`,
         );
       }
       const subject = statusListCredential.credentialSubject ?? {};
@@ -70,6 +74,11 @@ export function makeCheckStatus(statusListCredential: any) {
       if (!Number.isInteger(index)) {
         throw new Error(
           `statusListIndex is not an integer: ${JSON.stringify(status.statusListIndex)}`,
+        );
+      }
+      if (index !== expectedStatusListIndex) {
+        throw new Error(
+          `statusListIndex ${index} is not the signing key's registry bit ${expectedStatusListIndex}`,
         );
       }
       if (statusBitAt(bits, index) === 1) {

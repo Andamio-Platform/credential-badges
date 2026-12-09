@@ -1,0 +1,14 @@
+{
+  "_warning": "TEST-ONLY. Public test material. These seeds are committed on purpose and are NOT production keys; never use them to sign anything real.",
+  "controller": "did:example:credential-badges-test-issuer",
+  "keys": [
+    {
+      "fragment": "test-key-a",
+      "seedHex": "cc13f1c2483a2ebd91204f7d2b5950aec2ff6f0df193bf07f84e15f74d659424"
+    },
+    {
+      "fragment": "test-key-b",
+      "seedHex": "fcf4ac651d4d4646bac71b475836ac8cc7801c808af0f3dd5f1f3d1ddb67a7f6"
+    }
+  ]
+}

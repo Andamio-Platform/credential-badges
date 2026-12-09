@@ -16,6 +16,8 @@
 #                                badges this service will ever sign for
 #   tools/gen-did-json.ts      — the canonical dependency-free multibase/SPKI
 #                                encoder (imported by src/signer.ts)
+#   keys/                      — the key registry: KMS key version -> did.json
+#                                fragment, status-list file and bit
 
 # Builds on the Debian slim node image and runs on distroless, both pinned by
 # digest. The runtime has no shell or package manager and runs as nonroot; its
@@ -37,6 +39,7 @@ COPY --chown=nonroot:nonroot .well-known/did.json        .well-known/did.json
 COPY --chown=nonroot:nonroot status/                     status/
 COPY --chown=nonroot:nonroot generator/credentials.json  generator/credentials.json
 COPY --chown=nonroot:nonroot tools/gen-did-json.ts       tools/gen-did-json.ts
+COPY --chown=nonroot:nonroot keys/                       keys/
 COPY --chown=nonroot:nonroot issuer-service/contexts/    issuer-service/contexts/
 COPY --chown=nonroot:nonroot issuer-service/src/         issuer-service/src/
 

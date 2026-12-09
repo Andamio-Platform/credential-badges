@@ -117,8 +117,8 @@ ci-local:
 	bash scripts/ci/check-allowlist.sh
 	bash scripts/ci/check-orphans.sh
 	node --experimental-strip-types --test tools/*.test.ts
-	node --experimental-strip-types --test signing/*.test.ts
-	cd signing && npm ci --silent && npm run -s test:expansion-pin && npm run -s test:class-expansion
+	node --experimental-strip-types --test signing/*.test.ts keys/*.test.ts
+	cd signing && npm ci --silent && npm run -s test:expansion-pin && npm run -s test:class-expansion && npm run -s test:status-list
 	cd issuer-service && npm ci --silent && npm test --silent
 	bash scripts/ci/generator-tests.sh
 	cmp generator/fonts.css public/styles/badge_fonts.css

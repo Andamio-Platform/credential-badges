@@ -6,7 +6,7 @@
   "private": true,
   "scripts": {
     "start": "node src/main.ts",
-    "start:ephemeral": "SIGNER_MODE=ephemeral node src/main.ts",
+    "start:ephemeral": "SIGNER_MODE=ephemeral KMS_KEY_VERSION_NAME=$(node -p \"require('../keys/registry.json').keys[0].kmsKeyVersionName\") node src/main.ts",
     "test": "node --test test/*.test.ts"
   },
   "dependencies": {

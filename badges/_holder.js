@@ -10,7 +10,8 @@
 //                         to andamioscan, which sends no CORS headers of its own)
 //   * course owner     <- /holder-api/users/{alias}/courses/completed (SOFT — one
 //                         request carries `owner` for every completed course)
-//   * suspension       <- /status/key-epoch-2026-07.json              (same-origin, no-store)
+//   * suspension       <- each signed badge's own status list, named in
+//                         _registry.json (same-origin, no-store, one fetch per list)
 //   * titles + signed  <- /badges/_registry.json                      (generated)
 //
 // WHY THE VERDICT EXISTS. /badges/{stem}/{alias} is the LinkedIn certUrl target
@@ -63,7 +64,6 @@
 // fetch, atob, DecompressionStream, DOM), so they run under `node --test` with an
 // injected fetch. The DOM bootstrap is guarded by `typeof document`.
 
-export const STATUS_LIST_URL = "/status/key-epoch-2026-07.json";
 export const REGISTRY_URL = "/badges/_registry.json";
 /** Andamioscan's human course dashboard. Probed live 2026-07-28: a real course
  *  id returns 200 ("Course Dashboard - Andamioscan"), a bogus one returns 404 —
@@ -73,11 +73,6 @@ export const REGISTRY_URL = "/badges/_registry.json";
  *  course id is rendered as a copyable value instead, and /badges/how-to-check
  *  walks the public-explorer route. */
 export const SCAN_COURSE_URL = "https://andamioscan.io/courses";
-// The credential's statusListIndex is the position of the signing-key version
-// (status-list.ts KEY_VERSION_POSITIONS: key-2026-07 -> 0). One bit per key
-// epoch: a set bit flags EVERY credential signed under that key at once.
-export const KEY_EPOCH_INDEX = 0;
-
 const STEM_RE = /^[0-9a-f]{56}\.[0-9a-f]{64}$/;
 const ALIAS_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -193,7 +188,7 @@ export function badgeStateFor({ signed, keyEpochSuspended }) {
  *  in per-badge state + course-owner attribution. Arrived-from badge sorts
  *  first. `owners` is optional: a failed (soft) completed-courses read leaves it
  *  empty and every card simply omits the attribution line. */
-export function buildViewModel({ holderState, registry, keyEpochSuspended, arrivedStem, owners }) {
+export function buildViewModel({ holderState, registry, suspendedFor, arrivedStem, owners }) {
   const seen = new Set();
   const badges = [];
   for (const stem of holderStems(holderState)) {
@@ -213,7 +208,7 @@ export function buildViewModel({ holderState, registry, keyEpochSuspended, arriv
       // upstream carried no owner — omitted downstream, never blank-filled.
       courseOwner: owners?.[stem.split(".")[0]] ?? null,
       signed,
-      state: badgeStateFor({ signed, keyEpochSuspended }),
+      state: badgeStateFor({ signed, keyEpochSuspended: suspendedFor(stem) }),
       arrived: stem === arrivedStem,
     });
   }
@@ -236,7 +231,7 @@ export function buildViewModel({ holderState, registry, keyEpochSuspended, arriv
  *
  *  NEVER returns revoked-signal. Absence and indexer lag are indistinguishable
  *  here; see the module header. */
-export function arrivalVerdict({ ok, holderState, arrivedStem, registry, keyEpochSuspended }) {
+export function arrivalVerdict({ ok, holderState, arrivedStem, registry, suspendedFor }) {
   if (!STEM_RE.test(arrivedStem || "")) {
     return { state: VERDICTS.INDETERMINATE, stem: null };
   }
@@ -251,7 +246,7 @@ export function arrivalVerdict({ ok, holderState, arrivedStem, registry, keyEpoc
   return {
     state: badgeStateFor({
       signed: !!registry?.[arrivedStem]?.signed,
-      keyEpochSuspended,
+      keyEpochSuspended: suspendedFor(arrivedStem),
     }),
     stem: arrivedStem,
   };
@@ -281,6 +276,57 @@ function timedFetch(fetchImpl, ms) {
     const t = setTimeout(() => ctrl.abort(), ms);
     return Promise.resolve(fetchImpl(url, { ...opts, signal: ctrl.signal })).finally(() => clearTimeout(t));
   };
+}
+
+/** Suspension per signed claimed badge: true (its bit is set), false (clear), or
+ *  null (its list could not be read, or its registry row names no usable list
+ *  and bit). Each distinct list is fetched once. Only a confirmed clear bit reads
+ *  as not-suspended; everything else is null, so the badge is indeterminate. */
+export async function readSuspension(holderState, registry, doFetch) {
+  let stems;
+  try {
+    stems = holderStems(holderState);
+  } catch (_e) {
+    return {};   // a malformed holder state fails loud in the caller
+  }
+  const rowFor = (stem) => {
+    const row = registry?.[stem];
+    return row?.signed ? row : null;
+  };
+  const urls = new Set();
+  for (const stem of stems) {
+    const row = rowFor(stem);
+    if (row && typeof row.statusListCredential === "string") urls.add(row.statusListCredential);
+  }
+  const bitsByUrl = new Map();
+  await Promise.all([...urls].map(async (url) => {
+    try {
+      // _registry.json names each list by its absolute URL; the read goes to the
+      // same origin as the page, by pathname. This assumes every list is served
+      // by the static host that serves this page: generator/holder.py refuses a
+      // row whose statusListCredential has any other prefix.
+      const r = await doFetch(new URL(url).pathname, { cache: "no-store" });
+      if (!r.ok) return;
+      const doc = await r.json();
+      bitsByUrl.set(url, await decodeStatusList(doc?.credentialSubject?.encodedList));
+    } catch (_e) {
+      // unreadable list: its badges stay indeterminate
+    }
+  }));
+  const out = {};
+  for (const stem of stems) {
+    const row = rowFor(stem);
+    if (!row) continue;
+    const bits = bitsByUrl.get(row.statusListCredential);
+    try {
+      out[stem] = bits && Number.isInteger(row.statusListIndex)
+        ? statusBitAt(bits, row.statusListIndex) === 1
+        : null;
+    } catch (_e) {
+      out[stem] = null;
+    }
+  }
+  return out;
 }
 
 /** Resolve the holder view. Returns {ok, alias, origin, verdict, badges?, error?}.
@@ -336,27 +382,19 @@ export async function loadHolderView({ stem, alias, fetchImpl = fetch, origin = 
     return fail(`Couldn't reach live credential state for "${alias}".`);
   }
 
-  // Suspension is a soft dependency: a failure marks signed badges
-  // `indeterminate` — never a silent pass.
-  let keyEpochSuspended = null;
-  try {
-    const stRes = await doFetch(STATUS_LIST_URL, { cache: "no-store" });
-    if (stRes.ok) {
-      const doc = await stRes.json();
-      const bits = await decodeStatusList(doc?.credentialSubject?.encodedList);
-      keyEpochSuspended = statusBitAt(bits, KEY_EPOCH_INDEX) === 1;
-    }
-  } catch (_e) {
-    keyEpochSuspended = null;
-  }
+  // Suspension is a soft dependency: a failure marks the affected signed badges
+  // `indeterminate` — never a silent pass. Each signed badge is judged by the
+  // status list and bit its own registry row names.
+  const suspendedByStem = await readSuspension(holderState, registry, doFetch);
+  const suspendedFor = (stem) => suspendedByStem[stem] ?? null;
 
   // buildViewModel parses the externally-owned holder-state shape; a malformed
   // 200 body (e.g. a non-iterable completed_courses) throws here — catch it so
   // it fails loud too, never leaving the caller with an unhandled rejection.
   try {
-    const badges = buildViewModel({ holderState, registry, keyEpochSuspended, arrivedStem: stem, owners });
+    const badges = buildViewModel({ holderState, registry, suspendedFor, arrivedStem: stem, owners });
     const verdict = arrivalVerdict({
-      ok: true, holderState, arrivedStem: stem, registry, keyEpochSuspended,
+      ok: true, holderState, arrivedStem: stem, registry, suspendedFor,
     });
     return { ok: true, alias, badges, verdict, origin };
   } catch (e) {

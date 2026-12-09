@@ -32,7 +32,7 @@ jobs:
           node-version: "24"
       - name: did.json regenerator + key-pin invariant (self-consistency guard)
         # Hermetic self-consistency check: the committed did.json must decode to
-        # the pinned key constant. Catches a bad edit to did.json — NOT a live
+        # the pinned key constants, one per fragment. Catches a bad edit to did.json — NOT a live
         # KMS rotation (the live-KMS re-fetch is env-gated on KMS_LIVE_PIN and
         # skips here). No install — tools/ is dependency-free.
         run: node --experimental-strip-types --test tools/*.test.ts
@@ -44,8 +44,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24"
-      - name: "Signing-package hardening tests (issue #54) — hermetic: fetch is mocked, no KMS, no npm install (the tested modules are dependency-free)"
-        run: node --experimental-strip-types --test signing/*.test.ts
+      - name: "Signing-package hardening tests (issue #54) and key registry tests — hermetic: fetch is mocked, no KMS, no npm install (the tested modules are dependency-free)"
+        run: node --experimental-strip-types --test signing/*.test.ts keys/*.test.ts
 
   expansion-pin:
     runs-on: ubuntu-latest
@@ -54,12 +54,13 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24"
-      - name: "Signed-artifact expansion pin — canonicalizes the committed signed artifacts (signed-credential.json, status/key-epoch-2026-07.json) under the COMMITTED context/v1.jsonld and pins the RDF dataset hash, so no context PR can silently change what the committed proofs were computed over. Needs the signing package's jsonld dep (npm ci — not in the hermetic job); network touches only the version-pinned immutable W3C/OB3 contexts."
+      - name: "Signed-artifact expansion pin — canonicalizes the committed signed artifacts (signed-credential.json and every served status list in keys/registry.json) under the COMMITTED context/v1.jsonld and pins the RDF dataset hash, so no context PR can silently change what the committed proofs were computed over. Also verifies every committed status-list proof against the committed did.json, and the any-published-key-signs-any-list check. Needs the signing package's npm deps (npm ci — not in the hermetic job); network touches only the version-pinned immutable W3C/OB3 contexts."
         working-directory: signing
         run: |
           npm ci
           npm run test:expansion-pin
           npm run test:class-expansion
+          npm run test:status-list
 
   issuer-service:
     runs-on: ubuntu-latest
@@ -77,7 +78,7 @@ jobs:
         run: docker build -f issuer-service/Dockerfile -t credential-badges-issuer:ci .
       - name: "Container smoke — ephemeral signer mode: boots without KMS, /healthz serves, malformed params 400 with no upstream call, non-/credentials routes 404"
         run: |
-          docker run -d --name cbi -p 8081:8080 -e SIGNER_MODE=ephemeral credential-badges-issuer:ci
+          docker run -d --name cbi -p 8081:8080 -e SIGNER_MODE=ephemeral -e KMS_KEY_VERSION_NAME="$(jq -r '.keys[0].kmsKeyVersionName' keys/registry.json)" credential-badges-issuer:ci
           sleep 2
           code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8081/healthz)
           echo "/healthz -> $code (expected 200)"
@@ -155,13 +156,15 @@ jobs:
           assert_ct /issuer              application/ld+json
           assert_ct /.well-known/did.json application/did+ld+json
           assert_ct /did.json            application/did+ld+json
-          # Key-epoch status list (Rung 8.3): a JSON-LD VC served as
-          # application/ld+json — the .json extension must not drag it back
-          # to application/json. The `^~ /status/` prefix location covers the
-          # whole tree so the NEXT key-epoch file inherits these headers
-          # automatically; a nonexistent status path must 404 inside the
-          # location (no fallthrough to another handler).
-          assert_ct /status/key-epoch-2026-07.json application/ld+json
+          # Key-epoch status lists (Rung 8.3; one per key, keys/registry.json): each
+          # is a JSON-LD VC served as application/ld+json — the .json extension must
+          # not drag it back to application/json. The `^~ /status/` prefix location
+          # covers the whole tree; the loop checks EVERY registered list, so a new
+          # key's list is covered the moment it is registered. A nonexistent status
+          # path must 404 inside the location (no fallthrough to another handler).
+          for f in $(jq -r '.keys[].statusListFile' keys/registry.json); do
+            assert_ct "/$f" application/ld+json
+          done
           status_404=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/status/no-such-epoch.json)
           echo "/status/no-such-epoch.json -> $status_404 (expected 404)"
           test "$status_404" = "404"

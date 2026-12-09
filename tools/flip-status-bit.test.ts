@@ -12,22 +12,21 @@ import { join, dirname } from "node:path";
 
 import {
   FLIP_PURPOSES,
-  KEY_VERSION_REGION_END,
   flipBitInBitstring,
   keyVersionAtPosition,
-  nextSuspendedPositions,
+  nextSuspendedState,
   prepareFlip,
   renderNextSteps,
   serializePayload,
 } from "./flip-status-bit.ts";
 import {
-  ACTIVE_KEY_STATUS_INDEX,
   STATUS_LIST_BIT_LENGTH,
   SUSPENDED_KEY_VERSION_POSITIONS,
   buildStatusListCredential,
   decodeStatusList,
   statusBitAt,
 } from "../signing/status-list.ts";
+import { KEY_VERSION_REGION_END, loadKeyRegistry } from "../keys/registry.ts";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const KEY_EPOCH = "key-epoch-2026-07";
@@ -66,12 +65,20 @@ test("flipBitInBitstring refuses NaN, fractions, and out-of-range indices", () =
 
 // ---- keyVersionAtPosition: registry + reserved-region enforcement ----
 
-test("keyVersionAtPosition: bit 0 is key-2026-07; unregistered and reserved refuse", () => {
-  assert.equal(keyVersionAtPosition(0), "key-2026-07");
-  assert.throws(() => keyVersionAtPosition(1), /not a registered key-version position/);
-  assert.throws(() => keyVersionAtPosition(KEY_VERSION_REGION_END), /reserved-zero region/);
-  assert.throws(() => keyVersionAtPosition(STATUS_LIST_BIT_LENGTH), /out of range/);
-  assert.throws(() => keyVersionAtPosition(Number.NaN), /not an integer/);
+test("keyVersionAtPosition: a bit belongs to the key the registry lists for THAT list", () => {
+  assert.equal(keyVersionAtPosition(0, KEY_EPOCH), "key-2026-07");
+  assert.throws(
+    () => keyVersionAtPosition(0, "key-epoch-2026-08"),
+    /not a registered key-version position/,
+    "bit 0 of a list the registry does not list must not resolve to key-2026-07",
+  );
+});
+
+test("keyVersionAtPosition: unregistered and reserved positions refuse", () => {
+  assert.throws(() => keyVersionAtPosition(1, KEY_EPOCH), /not a registered key-version position/);
+  assert.throws(() => keyVersionAtPosition(KEY_VERSION_REGION_END, KEY_EPOCH), /reserved-zero region/);
+  assert.throws(() => keyVersionAtPosition(STATUS_LIST_BIT_LENGTH, KEY_EPOCH), /out of range/);
+  assert.throws(() => keyVersionAtPosition(Number.NaN, KEY_EPOCH), /not an integer/);
 });
 
 // ---- prepareFlip on the committed served artifact ----
@@ -148,14 +155,14 @@ test("restore un-flips: flip -> restore round-trips to the committed unsigned do
 });
 
 test("prepared payload = what the hardened re-sign will build (builder coherence)", () => {
-  // sign-status-list.ts signs buildStatusListCredential(ISSUER_DID), which
-  // reads SUSPENDED_KEY_VERSION_POSITIONS. After the flip PR sets the
-  // constant to nextSuspendedPositions, builder output and this tool's
+  // sign-status-list.ts signs buildStatusListCredential(ISSUER_DID, key), which
+  // reads SUSPENDED_KEY_VERSION_POSITIONS for its own list. After the flip PR
+  // sets the constant to nextSuspendedState, builder output and this tool's
   // payload must agree — same fields, same decoded bitstring.
   const result = prepareFlip(COMMITTED, KEY_EPOCH, 0, "compromised-key");
-  assert.deepEqual(nextSuspendedPositions(result), [0]);
-  const rebuilt: any = buildStatusListCredential(ISSUER_DID, {
-    flippedKeyVersionPositions: nextSuspendedPositions(result),
+  assert.deepEqual(nextSuspendedState(result), { [`status/${KEY_EPOCH}.json`]: [0] });
+  const rebuilt: any = buildStatusListCredential(ISSUER_DID, loadKeyRegistry()[0], {
+    suspended: nextSuspendedState(result),
   });
   const unsigned: any = result.unsigned;
   assert.deepEqual(
@@ -211,12 +218,15 @@ test("next-steps output names the hardened re-sign, the constant, and the sha-pi
   const result = prepareFlip(COMMITTED, KEY_EPOCH, 0, "compromised-key");
   const steps = renderNextSteps(result);
   // The tool prepares; the operator signs via the existing hardened path.
-  assert.match(steps, /npm run sign:status/);
+  assert.match(steps, /npm run sign:status -- --list key-2026-07 --signer kms/);
   assert.match(steps, /exactly ONE KMS call/);
   // The flip lands in code: the committed constant the builder + CI read.
-  assert.match(steps, /SUSPENDED_KEY_VERSION_POSITIONS: readonly number\[\] = \[0\]/);
+  assert.match(
+    steps,
+    /SUSPENDED_KEY_VERSION_POSITIONS: Readonly<Record<string, readonly number\[\]>> = \{"status\/key-epoch-2026-07\.json":\[0\]\}/,
+  );
   // The committed-file sha-pin test's update procedure is referenced.
-  assert.match(steps, /COMMITTED_STATUS_FILE_SHA256/);
+  assert.match(steps, /COMMITTED_STATUS_FILE_SHA256\["key-2026-07"\]/);
   assert.match(steps, /shasum -a 256 status\/key-epoch-2026-07\.json/);
   assert.match(steps, /UPDATE THIS PIN ON EVERY LEGITIMATE RE-SIGN/);
   // Propagation + the required cross-verifier read (runbook residual risk 1).
@@ -230,10 +240,19 @@ test("purposes are exactly the compromised-key flip purpose plus the false-alarm
   assert.deepEqual([...FLIP_PURPOSES], ["compromised-key", "restore"]);
 });
 
+test("nextSuspendedState keeps the other lists' entries and touches only this list", () => {
+  const result = prepareFlip(COMMITTED, KEY_EPOCH, 0, "compromised-key");
+  const other = "status/key-epoch-2026-08.json";
+  assert.deepEqual(nextSuspendedState(result, { [other]: [0] }), {
+    [other]: [0],
+    [`status/${KEY_EPOCH}.json`]: [0],
+  });
+});
+
 test("today's committed state: no key version suspended (kill-switch armed, not fired)", () => {
-  assert.deepEqual([...SUSPENDED_KEY_VERSION_POSITIONS], []);
+  assert.deepEqual({ ...SUSPENDED_KEY_VERSION_POSITIONS }, {});
   const bits = decodeStatusList(
     JSON.parse(COMMITTED.toString("utf8")).credentialSubject.encodedList,
   );
-  assert.equal(statusBitAt(bits, ACTIVE_KEY_STATUS_INDEX), 0);
+  assert.equal(statusBitAt(bits, loadKeyRegistry()[0].statusListBit), 0);
 });

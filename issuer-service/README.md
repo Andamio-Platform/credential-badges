@@ -65,10 +65,15 @@ static host (the LB routes only `/credentials/*` here).
   re-derived from chain reads.
 - **Fail-closed startup drift check**: before the
   listener opens, the service proves its KMS key version's public key is the
-  one published in the **live** `did.json`, that the live Andamio context and
-  the live key-epoch status list equal the committed bytes, that the active
-  key version has a bit position in the key-version registry, and that the
-  active key's own status bit reads **fresh**. Bounded retry; the bundled
+  one published in the **live** `did.json`, that the live Andamio context
+  equals the committed bytes, that the active key's live status list equals
+  the bundled one apart from its `proof` and that proof verifies against a key
+  published in the live `did.json` (so a re-sign by another published key
+  never blocks boot, a tampered list does), and that the active key's own
+  status bit reads **fresh**. Only the active key's list is checked: a change
+  to another key's list cannot stop the boot. The active key is the
+  `keys/registry.json` entry for `KMS_KEY_VERSION_NAME`; an unregistered name
+  refuses the boot. Bounded retry; the bundled
   lockstep CI copies are the reference only when the static host is
   **unreachable** (network error / 5xx) — an HTTP **4xx is drift**, not
   unreachability: the host answering without the artifact is a broken static
@@ -112,7 +117,10 @@ cd issuer-service
 npm ci
 npm test                 # hermetic: fixtures + ephemeral signer
 npm run start:ephemeral  # serves :8080; signs with a throwaway key,
-                         # did:example issuer — loudly NOT production
+                         # did:example issuer — loudly NOT production;
+                         # KMS_KEY_VERSION_NAME is set by the script from the
+                         # first keys/registry.json entry (the name must be a
+                         # registry entry, as in production)
 curl -s localhost:8080/healthz
 curl -s localhost:8080/credentials/mainnet/ae192632aabe00ed2042eaef596bc15f3887fa32e75e8f9b8fa516df/e9b5343186f83ed804a9fd87293a7378e3b237743b76d56da73b111d855631db/james | head -50
 ```
@@ -124,9 +132,14 @@ Docker (build context = repo root):
 
 ```
 docker build -f issuer-service/Dockerfile -t credential-badges-issuer .
-docker run --rm -p 8080:8080 -e SIGNER_MODE=ephemeral credential-badges-issuer
+docker run --rm -p 8080:8080 -e SIGNER_MODE=ephemeral \
+  -e KMS_KEY_VERSION_NAME="$(jq -r '.keys[0].kmsKeyVersionName' keys/registry.json)" \
+  credential-badges-issuer
 ```
 
-Production mode (`SIGNER_MODE=kms`, the default) requires
-`KMS_KEY_VERSION_NAME` (full CryptoKeyVersion resource name; deliberately
-no default) and a metadata server, i.e. it only meaningfully runs on Cloud Run.
+Both modes require `KMS_KEY_VERSION_NAME` (full CryptoKeyVersion resource
+name; deliberately no default). The name must have an entry in
+`keys/registry.json`, which gives the key's did.json fragment, status list and
+bit; an unregistered name refuses to boot. Production mode (`SIGNER_MODE=kms`,
+the default) also needs a metadata server, i.e. it only meaningfully runs on
+Cloud Run.

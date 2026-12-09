@@ -33,9 +33,8 @@
 //    alias/course/credential_hashes only), and an absent party is omitted,
 //    never blank-filled.
 //  - `credentialStatus`: BitstringStatusListEntry, statusPurpose
-//    "suspension", statusListIndex = the signing key version's registry
-//    position (bit 0 = key-2026-07), pointing at the served
-//    /status/key-epoch-2026-07.json.
+//    "suspension", statusListIndex = the signing key's bit in its registry
+//    status list (keys/registry.json), pointing at that list as served.
 
 import { promises as fs } from "node:fs";
 import path from "node:path";
@@ -43,6 +42,7 @@ import { fileURLToPath } from "node:url";
 
 import { checkAnchor, type Anchor } from "./check-anchor.ts";
 import { statusListEntry } from "./status-list.ts";
+import { activeKeyFromEnv, type KeyEntry } from "../keys/registry.ts";
 
 export const PRODUCTION_CONTEXTS = [
   "https://www.w3.org/ns/credentials/v2",
@@ -52,7 +52,7 @@ export const PRODUCTION_CONTEXTS = [
 
 export const ISSUER_DID = "did:web:credentials.andamio.io";
 
-export function mapCredential(anchor: Anchor): any {
+export function mapCredential(anchor: Anchor, key: KeyEntry): any {
   const {
     network,
     courseId,
@@ -126,7 +126,7 @@ export function mapCredential(anchor: Anchor): any {
     // Key-epoch suspension signal. The chain stays authoritative
     // for per-credential state; this bit says only "signing key version
     // fresh / not fresh".
-    credentialStatus: statusListEntry(),
+    credentialStatus: statusListEntry(key),
   };
 }
 
@@ -134,6 +134,7 @@ if (
   process.argv[1] &&
   fileURLToPath(import.meta.url) === path.resolve(process.argv[1])
 ) {
+  const key = activeKeyFromEnv();
   checkAnchor()
     .then(async (anchor) => {
       const here = path.dirname(fileURLToPath(import.meta.url));
@@ -141,7 +142,7 @@ if (
       await fs.mkdir(path.dirname(outFile), { recursive: true });
       await fs.writeFile(
         outFile,
-        JSON.stringify(mapCredential(anchor), null, 2) + "\n",
+        JSON.stringify(mapCredential(anchor, key), null, 2) + "\n",
       );
       console.log(`wrote ${outFile}`);
     })

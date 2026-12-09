@@ -1,18 +1,19 @@
 // Rung 8.3 · BitstringStatusList builder: key-epoch suspension list, sized to
 // the W3C BitstringStatusList minimum.
 //
-// Builds the UNSIGNED key-epoch status list credential served at
-// https://credentials.andamio.io/status/key-epoch-2026-07.json. Semantics:
+// Builds the UNSIGNED key-epoch status list credential for a covered key. The
+// list's URL, bit and epoch come from keys/registry.json (the same registry
+// the issuer reads), never from a constant here. Semantics:
 //
 //   - `statusPurpose: "suspension"` — the W3C-standard purpose for
 //     reversible/temporary invalidity; the closest fit for what a flipped bit
 //     means here ("Andamio's off-chain attestation is no longer fresh — check
 //     the chain"). Flip purpose is limited to compromised-key events.
-//   - ONE BIT PER SIGNING KEY VERSION, not per credential. Positions 0..63 are
-//     reserved for key versions (bit 0 = key-2026-07); positions 64..131071
-//     are reserved zero forever. Flipping a bit suspends every credential
-//     signed under that key version at once — the right shape for a
-//     key-compromise event. No per-credential state exists anywhere.
+//   - ONE BIT PER SIGNING KEY VERSION, not per credential. Each key owns the
+//     bit the registry gives it in its status list; the other positions are
+//     reserved zero. Flipping a bit suspends every credential signed under
+//     that key version at once — the right shape for a key-compromise event.
+//     No per-credential state exists anywhere.
 //   - 131,072 bits (16 KiB) — the W3C Bitstring Status List minimum length,
 //     which exists for herd privacy; ~150 bytes gzipped.
 //   - `encodedList` is MULTIBASE base64url-no-pad ("u" prefix) over the
@@ -28,42 +29,34 @@
 //     is unaffected: resign runs re-sign the COMMITTED document, never a
 //     rebuilt encoding.
 //
-// Dependency-free on purpose (node:zlib only): status-list.test.ts runs in the
-// hermetic CI job with no npm install. Signing happens in sign-status-list.ts,
+// Dependency-free on purpose (node built-ins only): status-list.test.ts runs in
+// the hermetic CI job with no npm install. Signing happens in sign-status-list.ts,
 // which feeds this builder through the hardened signer seam.
 
 import { gzipSync, gunzipSync } from "node:zlib";
 
+import { statusListUrl, type KeyEntry } from "../keys/registry.ts";
+
 export const STATUS_LIST_BIT_LENGTH = 131_072;
 
-export const STATUS_LIST_URL =
-  "https://credentials.andamio.io/status/key-epoch-2026-07.json";
-
-// Key-version registry: a build-time constant (config or enum), never a
-// runtime computation. The bit position of the key
-// version that signs a credential is that credential's statusListIndex.
-export const KEY_VERSION_POSITIONS: Readonly<Record<string, number>> = {
-  "key-2026-07": 0,
-};
-
-export const ACTIVE_KEY_VERSION = "key-2026-07";
-export const ACTIVE_KEY_STATUS_INDEX = KEY_VERSION_POSITIONS[ACTIVE_KEY_VERSION];
-
 // Rung 8.6 · The committed source of truth for which key-version bits are
-// currently SET (suspended). Empty = every key version fresh. Changed ONLY
-// through the key-compromise kill-switch (tools/flip-status-bit.ts + the
-// key-compromise runbook in the private `andamio-ops` repo): the flip PR moves
-// this constant, the re-signed status/ artifact, and the sha pin in
-// status-list.test.ts together, and CI enforces their coherence — the served list can never
+// currently SET (suspended) in the key-epoch list. Empty = every key version
+// fresh. Keyed by status-list file (as in keys/registry.json): each signing key
+// has its own list, so a suspension applies only to the list that names it. A
+// list with no entry has no suspended positions. Changed ONLY through the
+// key-compromise kill-switch (tools/flip-status-bit.ts + the operator's
+// key-compromise runbook, not public): the flip PR moves this constant,
+// the re-signed status/ artifact, and the sha pin in status-list.test.ts
+// together, and CI enforces their coherence — the served list can never
 // silently disagree with the declared suspension state.
-export const SUSPENDED_KEY_VERSION_POSITIONS: readonly number[] = [];
+export type SuspendedState = Readonly<Record<string, readonly number[]>>;
 
-// Deterministic dating convention for the status list credential: the first
-// instant of the key epoch it covers (key-2026-07 -> July 2026). Like the
-// subject credential's block_time pinning, this is a stated convention, not a
-// wall-clock reading — it makes KMS re-signs of an unchanged list reproduce
-// byte-identical artifacts.
-export const STATUS_LIST_VALID_FROM = "2026-07-01T00:00:00Z";
+export const SUSPENDED_KEY_VERSION_POSITIONS: SuspendedState = {};
+
+/** The suspended positions the state declares for one status-list file. */
+export function suspendedPositionsFor(statusListFile: string, state: SuspendedState = SUSPENDED_KEY_VERSION_POSITIONS): readonly number[] {
+  return state[statusListFile] ?? [];
+}
 
 /** Multibase base64url-no-pad ("u" prefix), per W3C Bitstring Status List. */
 export function multibaseB64UrlNoPad(bytes: Uint8Array): string {
@@ -74,6 +67,23 @@ export function multibaseB64UrlNoPad(bytes: Uint8Array): string {
  *  Generation Algorithm. node:zlib writes mtime=0, so this is deterministic. */
 export function encodeStatusList(bits: Uint8Array): string {
   return multibaseB64UrlNoPad(gzipSync(bits));
+}
+
+/** The encodedList to commit for a list: the committed file's own string when
+ *  its bitstring equals the freshly built one, else the freshly built string.
+ *  The gzip header's OS byte differs by platform (the committed files were
+ *  written on macOS, Linux builds another byte), and encodedList is inside the
+ *  signed document, so a re-sign must carry the committed bytes forward or the
+ *  unsigned content changes. A changed bitstring (a kill-switch flip) takes the
+ *  fresh encoding. */
+export function reusableEncodedList(committed: any | undefined, built: string): string {
+  const committedEncoded: unknown = committed?.credentialSubject?.encodedList;
+  if (typeof committedEncoded !== "string") return built;
+  const same = Buffer.compare(
+    Buffer.from(decodeStatusList(committedEncoded)),
+    Buffer.from(decodeStatusList(built)),
+  ) === 0;
+  return same ? committedEncoded : built;
 }
 
 /** Inverse of encodeStatusList — used by the loopback status check. */
@@ -101,17 +111,22 @@ export function statusBitAt(bits: Uint8Array, index: number): 0 | 1 {
 }
 
 export interface StatusListOpts {
-  /** Key-version bit positions to flip to 1 (suspended). Defaults to the
-   *  committed SUSPENDED_KEY_VERSION_POSITIONS, so the default build — and
-   *  therefore sign-status-list.ts — always emits the declared state. */
+  /** Bit positions to set (suspended) in THIS key's list, replacing the declared
+   *  ones. Tests and the flip tool use it; the default build does not. */
   flippedKeyVersionPositions?: readonly number[];
+  /** Suspension state to read instead of the committed one. */
+  suspended?: SuspendedState;
 }
 
-/** The unsigned BitstringStatusListCredential. All Bitstring terms are
- *  defined by the W3C VC 2.0 base context, so no Andamio context is needed. */
-export function buildStatusListCredential(issuerDid: string, opts: StatusListOpts = {}) {
+/** The unsigned BitstringStatusListCredential for a key's registry list. All
+ *  Bitstring terms are defined by the W3C VC 2.0 base context, so no Andamio
+ *  context is needed. */
+export function buildStatusListCredential(issuerDid: string, key: KeyEntry, opts: StatusListOpts = {}) {
+  const url = statusListUrl(key);
   const bytes = new Uint8Array(STATUS_LIST_BIT_LENGTH / 8);
-  for (const pos of opts.flippedKeyVersionPositions ?? SUSPENDED_KEY_VERSION_POSITIONS) {
+  const positions = opts.flippedKeyVersionPositions
+    ?? suspendedPositionsFor(key.statusListFile, opts.suspended);
+  for (const pos of positions) {
     if (pos < 0 || pos >= STATUS_LIST_BIT_LENGTH) {
       throw new Error(`status-list position out of range: ${pos}`);
     }
@@ -120,12 +135,14 @@ export function buildStatusListCredential(issuerDid: string, opts: StatusListOpt
 
   return {
     "@context": ["https://www.w3.org/ns/credentials/v2"],
-    id: STATUS_LIST_URL,
+    id: url,
     type: ["VerifiableCredential", "BitstringStatusListCredential"],
     issuer: issuerDid,
-    validFrom: STATUS_LIST_VALID_FROM,
+    // The COVERED key's epoch start: a list's validFrom dates the key whose bit
+    // it carries, not the key that signs it (the proof's `created` does that).
+    validFrom: key.epochStart,
     credentialSubject: {
-      id: `${STATUS_LIST_URL}#list`,
+      id: `${url}#list`,
       type: "BitstringStatusList",
       statusPurpose: "suspension",
       encodedList: encodeStatusList(bytes),
@@ -133,14 +150,15 @@ export function buildStatusListCredential(issuerDid: string, opts: StatusListOpt
   };
 }
 
-/** The credentialStatus entry a subject credential carries:
- *  statusListIndex = the active signing key version's registry position. */
-export function statusListEntry() {
+/** The credentialStatus entry a subject credential carries for a signing key:
+ *  statusListIndex = the key's bit in its registry-listed status list. */
+export function statusListEntry(key: KeyEntry) {
+  const url = statusListUrl(key);
   return {
-    id: `${STATUS_LIST_URL}#${ACTIVE_KEY_STATUS_INDEX}`,
+    id: `${url}#${key.statusListBit}`,
     type: "BitstringStatusListEntry",
     statusPurpose: "suspension",
-    statusListIndex: String(ACTIVE_KEY_STATUS_INDEX),
-    statusListCredential: STATUS_LIST_URL,
+    statusListIndex: String(key.statusListBit),
+    statusListCredential: url,
   };
 }

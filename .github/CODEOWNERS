@@ -58,6 +58,9 @@
 /signing/sign.ts                     @workshop-maybe @adrian1-dot
 /signing/sign-class.ts               @workshop-maybe @adrian1-dot
 /signing/sign-status-list.ts         @workshop-maybe @adrian1-dot
+/keys/**                             @workshop-maybe @adrian1-dot
+/signing/status-list-run.ts          @workshop-maybe @adrian1-dot
+/signing/status-list-proof.dep-test.ts @workshop-maybe @adrian1-dot
 /signing/class-artifacts/**          @workshop-maybe @adrian1-dot
 /signing/expansion-pin.dep-test.ts   @workshop-maybe @adrian1-dot
 /signing/class-artifact-pins.json    @workshop-maybe @adrian1-dot

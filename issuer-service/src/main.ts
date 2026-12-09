@@ -16,47 +16,43 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { loadConfig, ISSUER_DID } from "./config.ts";
-import { ACTIVE_KEY_VERSION } from "./status-list.ts";
+import { loadConfig } from "./config.ts";
+import { verificationMethodId, type KeyEntry } from "../../keys/registry.ts";
 import { KmsSigner, makeEphemeralSigner } from "./signer.ts";
 import { runStartupDriftCheck } from "./drift-check.ts";
 import { createServer, type AppDeps } from "./server.ts";
 import { LayeredArtifactCache, MemoryArtifactStore } from "./cache.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-// The committed status list — the exact bytes the static host serves; used by
-// the post-sign status check without a per-request network dependency.
-const BUNDLED_STATUS_FILE = path.join(
-  HERE, "..", "..", "status", "key-epoch-2026-07.json",
-);
-
-export const VERIFICATION_METHOD_ID = `${ISSUER_DID}#${ACTIVE_KEY_VERSION}`;
+// The active key's status list, as committed: the exact bytes the static host
+// serves, read for the post-sign status check without a per-request network
+// dependency. Its path comes from the key's registry entry.
+const REPO_ROOT = path.join(HERE, "..", "..");
 
 async function main(): Promise<void> {
   const config = loadConfig();
-  const statusListCredential = JSON.parse(readFileSync(BUNDLED_STATUS_FILE, "utf8"));
+  // loadConfig resolved the key through the registry (unknown names refuse to boot).
+  const key: KeyEntry = config.key;
+  const statusListCredential = JSON.parse(readFileSync(path.join(REPO_ROOT, key.statusListFile), "utf8"));
   const cache = new LayeredArtifactCache(new MemoryArtifactStore(), null);
 
   let deps: AppDeps;
   if (config.signerMode === "kms") {
     const signer = new KmsSigner({
-      keyVersionName: config.kmsKeyVersionName!,
-      verificationMethodId: VERIFICATION_METHOD_ID,
+      keyVersionName: config.kmsKeyVersionName,
+      verificationMethodId: verificationMethodId(key),
     });
     // FAIL-CLOSED BOOT GATE: refuses to open the listener on any drift.
     const { didDocument, didSource } = await runStartupDriftCheck({
-      verificationMethodId: VERIFICATION_METHOD_ID,
+      key,
       getOwnPublicKeyMultibase: () => signer.getPublicKeyMultibase(),
-      // The same committed bytes the post-sign status check serves against —
-      // the drift check proves the LIVE list equals them and that the active
-      // key's own bit is fresh.
-      bundledStatusListCredential: statusListCredential,
     });
     console.error(
-      `startup drift check PASSED (did.json source: ${didSource}; key ${VERIFICATION_METHOD_ID})`,
+      `startup drift check PASSED (did.json source: ${didSource}; key ${verificationMethodId(key)})`,
     );
     deps = {
       signer,
+      key,
       didDocument,
       statusListCredential,
       fetchImpl: fetch,
@@ -69,6 +65,7 @@ async function main(): Promise<void> {
     const ephemeral = makeEphemeralSigner();
     deps = {
       signer: ephemeral.signer,
+      key,
       signerOverrides: ephemeral.overrides,
       issuerIdOverride: ephemeral.controller,
       didDocument: ephemeral.didDocument,

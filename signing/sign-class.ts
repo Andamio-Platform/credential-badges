@@ -42,8 +42,8 @@ import {
   makeKmsSigner,
   makeLocalSigner,
   assertKmsKeyPinnedToLiveDid,
-  VERIFICATION_METHOD_ID,
 } from "./sign.ts";
+import { activeKeyFromEnv, verificationMethodId, type KeyEntry } from "../keys/registry.ts";
 import { makeCheckStatus } from "./check-status.ts";
 import { clearContextCache, makeDocumentLoader } from "./document-loader.ts";
 import { buildClassCredential, registry, type BadgeRecord } from "./class-credential.ts";
@@ -64,13 +64,6 @@ const outDir = (mode: Mode) => (mode === "kms" ? KMS_OUT_DIR : DRY_OUT_DIR);
 const transcriptDir = (mode: Mode) => (mode === "kms" ? KMS_TRANSCRIPT_DIR : DRY_TRANSCRIPT_DIR);
 
 const NETWORK = "mainnet";
-
-/** A class artifact has no claim-tx block_time to date the proof to, and a
- *  wall-clock value would break byte-stability. The badge's own identity
- *  is content-derived and immutable, so the proof is dated to the signing-key
- *  epoch — stable across re-signs under the same key, and naturally distinct
- *  after a rotation. */
-const PROOF_CREATED = "2026-07-01T00:00:00Z";
 
 type Mode = "local" | "kms";
 
@@ -120,11 +113,12 @@ async function signOne(
   mode: Mode,
   loader: any,
   rawSigner: any,
+  key: KeyEntry,
   overrides?: Record<string, any>,
 ): Promise<SignResult> {
   // THE GATE: buildClassCredential refuses anything not in the registry, and
   // it runs before the signer is touched.
-  const credential: any = buildClassCredential(rec, NETWORK);
+  const credential: any = buildClassCredential(rec, NETWORK, key);
 
   if (mode === "local") {
     // Loopback only: the verifier requires issuer == verification-method
@@ -134,7 +128,11 @@ async function signOne(
   }
 
   const { state, signer } = countingSigner(rawSigner);
-  const signed: any = await issueWith(credential, signer, loader, PROOF_CREATED);
+  // A class artifact has no claim-tx block_time to date the proof to, and a
+  // wall-clock value would break byte-stability. The proof is dated to the
+  // signing key's epoch start: stable across re-signs under the same key, and
+  // naturally distinct after a rotation.
+  const signed: any = await issueWith(credential, signer, loader, key.epochStart);
 
   if (state.calls !== 1) {
     throw new Error(
@@ -144,7 +142,7 @@ async function signOne(
 
   // Post-sign loopback verify, including the status bit, before anything is
   // written. An artifact that does not verify never reaches disk.
-  await verifyWith(signed, loader, makeCheckStatus(mode === "kms" ? "live" : "committed"));
+  await verifyWith(signed, loader, makeCheckStatus(key, mode === "kms" ? "live" : "committed"));
 
   // 1EdTech OB3 Plain-JSON schema requires proof in array form.
   if (!Array.isArray(signed.proof)) signed.proof = [signed.proof];
@@ -162,7 +160,7 @@ async function signOne(
   };
 }
 
-async function writeTranscript(mode: Mode, results: SignResult[], startedAt: string): Promise<string> {
+async function writeTranscript(mode: Mode, results: SignResult[], startedAt: string, key: KeyEntry): Promise<string> {
   const dir = transcriptDir(mode);
   await fs.mkdir(dir, { recursive: true });
   const stamp = startedAt.replace(/[:.]/g, "-");
@@ -175,7 +173,7 @@ async function writeTranscript(mode: Mode, results: SignResult[], startedAt: str
     `# artifacts:   ${results.length}`,
     `# signer calls: ${results.length} (exactly one per artifact, asserted)`,
     mode === "kms"
-      ? `# verification method: ${VERIFICATION_METHOD_ID}`
+      ? `# verification method: ${verificationMethodId(key)}`
       : `# DRY RUN — ephemeral key, no KMS call, artifacts are not production`,
     ``,
     ...results.map((r) => `${r.badgeId}  sha256=${r.sha256}  proofValue=${r.proofValue.slice(0, 24)}…`),
@@ -212,6 +210,8 @@ async function main() {
     process.exit(2);
   }
 
+  // The signing key comes from configuration in every mode.
+  const key = activeKeyFromEnv();
   const all_ = registry();
   // `--all` means every badge that HAS art. Some registry entries are
   // deliberately withheld from rendering (generator/build.py SKIP_COURSES), and
@@ -247,10 +247,10 @@ async function main() {
     // document canonicalized or verified against comes fresh off the network.
     await clearContextCache();
     console.log("context cache cleared — all documents fetched fresh this run");
-    await assertKmsKeyPinnedToLiveDid();
+    await assertKmsKeyPinnedToLiveDid(key);
     console.log("live-DID key pin OK");
     loader = makeDocumentLoader();
-    rawSigner = makeKmsSigner();
+    rawSigner = makeKmsSigner(key);
   } else {
     // Reuse sign.ts's proven loopback signer and its document-loader
     // overrides rather than hand-rolling a second ephemeral key path.
@@ -263,12 +263,12 @@ async function main() {
   const startedAt = new Date().toISOString();
   const results: SignResult[] = [];
   for (const rec of targets) {
-    const r = await signOne(rec, mode, loader, rawSigner);
+    const r = await signOne(rec, mode, loader, rawSigner, key);
     results.push(r);
     console.log(`  ✓ ${r.badgeId}  sha256=${r.sha256.slice(0, 16)}…`);
   }
 
-  const transcript = await writeTranscript(mode, results, startedAt);
+  const transcript = await writeTranscript(mode, results, startedAt, key);
   console.log(`\n${mode === "kms" ? "KMS SIGN + VERIFY OK" : "DRY RUN SIGN + LOOPBACK VERIFY OK"}`);
   console.log(`artifacts: ${path.relative(REPO, outDir(mode))}`);
   console.log(`transcript: ${path.relative(REPO, transcript)}`);
