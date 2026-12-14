@@ -267,8 +267,7 @@ A registry entry can carry `revoked: "<ISO 8601 UTC dateTime>"`, the W3C
 
 The validator refuses `revoked` on the last entry, the newest key. Publish the
 replacement key first. It does not know which key an issuer's environment names,
-so point the issuer at the replacement before withdrawing the old key. The operator procedure for withdrawing a key is in the
-private operations runbooks, not in this repository.
+so point the issuer at the replacement before withdrawing the old key.
 
 ## Repro commands
 
