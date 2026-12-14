@@ -31,4 +31,4 @@ EXPOSE 8080
 WORKDIR /app/service
 HEALTHCHECK --interval=30s --timeout=3s \
   CMD curl -fsS "http://localhost:${PORT}/healthz" >/dev/null || exit 1
-CMD exec gunicorn --bind ":${PORT}" --workers 2 --threads 8 --timeout 60 app:application
+CMD exec gunicorn -c gunicorn.conf.py --bind ":${PORT}" --workers 2 --threads 8 --timeout 60 app:application

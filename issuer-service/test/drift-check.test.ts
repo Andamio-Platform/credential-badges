@@ -187,6 +187,29 @@ test("REFUSES on HTTP 404 for the live context (same 4xx-is-drift classification
   );
 });
 
+test("log lines carry a severity: retries and the bundled fallback are WARNING, a final failure is ERROR", async () => {
+  const seen: Array<[string, string]> = [];
+  const failing = (async () => {
+    throw new Error("connect ECONNREFUSED");
+  }) as unknown as typeof fetch;
+  await runStartupDriftCheck({
+    key: KEY,
+    getOwnPublicKeyMultibase: async () => LIVE_MULTIBASE,
+    fetchImpl: failing,
+    retryDelaysMs: [0],
+    bundledDidDocument: LIVE_DID,
+    bundledAndamioContext: COMMITTED_CTX,
+    bundledStatusListCredential: COMMITTED_STATUS,
+    log: (sev, msg) => {
+      seen.push([sev, msg]);
+    },
+  });
+  const find = (re: RegExp) => seen.find(([, m]) => re.test(m));
+  assert.equal(find(/attempt 1 failed/)?.[0], "WARNING");
+  assert.equal(find(/failed after 2 attempts/)?.[0], "ERROR");
+  assert.equal(find(/BUNDLED did\.json/)?.[0], "WARNING");
+});
+
 test("4xx is not retried: exactly one attempt is made before refusing", async () => {
   let attempts = 0;
   const counting = (async (input: any) => {

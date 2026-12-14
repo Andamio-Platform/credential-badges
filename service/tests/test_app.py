@@ -4,6 +4,8 @@
 Runnable directly:
     python3 service/tests/test_app.py
 """
+import json
+import logging
 import os
 import sys
 
@@ -14,6 +16,7 @@ sys.path.insert(0, SERVICE)
 sys.path.insert(0, os.path.join(REPO, "generator"))   # app.py imports render/api_client
 
 import app  # noqa: E402
+import logjson  # noqa: E402
 from app import serve_badge, application  # noqa: E402
 from cache import MemoryCache  # noqa: E402
 from api_client import GatewayError  # noqa: E402
@@ -151,6 +154,64 @@ def test_healthz_via_wsgi():
     assert captured["status"].startswith("200")
     assert b"ok" in b"".join(body)
     print("  ✅ WSGI /healthz -> 200 ok")
+
+
+class _Capture(logging.Handler):
+    def __init__(self):
+        super().__init__(logging.DEBUG)
+        self.records = []
+
+    def emit(self, record):
+        self.records.append(record)
+
+
+def test_healthz_writes_no_log_line():
+    cap = _Capture()
+    root = logging.getLogger()
+    root.addHandler(cap)
+    try:
+        captured = {}
+        application({"PATH_INFO": "/healthz"}, lambda s, h: captured.update(status=s))
+        application({"PATH_INFO": "/healthz", "HTTP_TRACEPARENT": "00-" + "a" * 32 + "-" + "b" * 16 + "-01"},
+                    lambda s, h: None)
+    finally:
+        root.removeHandler(cap)
+    assert captured["status"].startswith("200")
+    assert cap.records == [], f"probe logged: {[r.getMessage() for r in cap.records]}"
+    print("  ✅ /healthz writes no application log line")
+
+
+def test_failed_request_is_one_json_line_with_its_trace_and_no_client_fields():
+    import io
+    from logjson import JsonFormatter
+    buf = io.StringIO()
+    handler = logging.StreamHandler(buf)
+    handler.setFormatter(JsonFormatter())
+    badge_log = logging.getLogger("badge")
+    badge_log.addHandler(handler)
+    old_bucket = os.environ.pop("BADGE_CACHE_BUCKET", None)
+    app._DEPS.clear()
+    logjson.set_project_id("test-proj")
+    trace = "0af7651916cd43dd8448eb211c80319c"
+    try:
+        status = {}
+        application({"PATH_INFO": f"/badges/{NAME}", "HTTP_TRACEPARENT": f"00-{trace}-{'b' * 16}-01",
+                     "REMOTE_ADDR": "203.0.113.9", "HTTP_USER_AGENT": "probe-agent/1.0"},
+                    lambda s, h: status.update(s=s))
+    finally:
+        badge_log.removeHandler(handler)
+        logjson.set_project_id(None)
+        if old_bucket is not None:
+            os.environ["BADGE_CACHE_BUCKET"] = old_bucket
+    assert status["s"].startswith("500")
+    lines = [l for l in buf.getvalue().splitlines() if l]
+    assert len(lines) == 1, lines
+    obj = json.loads(lines[0])
+    assert obj["severity"] == "ERROR"
+    assert obj["logging.googleapis.com/trace"] == f"projects/test-proj/traces/{trace}"
+    assert "BADGE_CACHE_BUCKET" in obj["exception"]
+    assert "203.0.113.9" not in lines[0] and "probe-agent" not in lines[0]
+    print("  ✅ a failed request logs one JSON line with the request's trace and no client IP or user agent")
 
 
 def _main():

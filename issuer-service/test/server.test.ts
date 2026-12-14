@@ -16,6 +16,7 @@ import { verifyWith, makeCheckStatus } from "../src/issue.ts";
 import { SigningError } from "../src/signer.ts";
 import { makeFixtureFetch, SUBJECT, type FixtureFetchOpts } from "./helpers.ts";
 import { loadKeyRegistry, statusListUrl, type KeyEntry } from "../../keys/registry.ts";
+import { setLogProjectId, type LogFn } from "../src/log.ts";
 
 // The active key, from the registry (tests pass it directly; no env).
 const KEY = loadKeyRegistry()[0];
@@ -42,6 +43,8 @@ async function startHarness(opts: {
   /** The active registry key (default: registry[0]). */
   key?: KeyEntry;
   store?: MemoryArtifactStore;
+  /** Capture application log lines (default: discard). */
+  log?: LogFn;
 } = {}): Promise<Harness> {
   const ephemeral = makeEphemeralSigner();
   let signCalls = 0;
@@ -65,7 +68,7 @@ async function startHarness(opts: {
     key: opts.key ?? KEY,
     fetchImpl,
     cache: new LayeredArtifactCache(opts.store ?? new MemoryArtifactStore(), null),
-    log: () => {},
+    log: opts.log ?? (() => {}),
   };
   const server = createServer(deps);
   await new Promise<void>((r) => server.listen(0, r));
@@ -79,6 +82,40 @@ async function startHarness(opts: {
     ...( { ephemeral } as any),
   } as Harness & { ephemeral: ReturnType<typeof makeEphemeralSigner> };
 }
+
+test("probe requests write no application log line", async () => {
+  const lines: unknown[][] = [];
+  const h = await startHarness({ log: (...a: unknown[]) => { lines.push(a); } } as any);
+  try {
+    assert.equal((await fetch(h.url("/healthz"))).status, 200);
+    assert.equal((await fetch(h.url("/healthz"), { headers: { traceparent: "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01" } })).status, 200);
+    assert.equal(lines.length, 0);
+  } finally {
+    await h.close();
+  }
+});
+
+test("a request-scoped line carries the trace from the request's traceparent", async () => {
+  const lines: Array<[string, string, any]> = [];
+  setLogProjectId("test-proj");
+  const h = await startHarness({
+    fixtureOpts: { override: () => new Response("", { status: 500 }) },
+    log: ((sev: any, msg: string, opts?: any) => { lines.push([sev, msg, opts]); }) as LogFn,
+  });
+  try {
+    const res = await fetch(h.url(GOOD_PATH), {
+      headers: { traceparent: "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01" },
+    });
+    assert.equal(res.status, 503);
+    const upstream = lines.find(([, m]) => /^upstream error/.test(m));
+    assert.ok(upstream, "expected an upstream error line");
+    assert.equal(upstream![0], "ERROR");
+    assert.equal(upstream![2]?.trace, "projects/test-proj/traces/0af7651916cd43dd8448eb211c80319c");
+  } finally {
+    setLogProjectId(null);
+    await h.close();
+  }
+});
 
 test("healthz responds ok", async () => {
   const h = await startHarness();

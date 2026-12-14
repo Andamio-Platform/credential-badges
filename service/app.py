@@ -27,6 +27,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(REPO, "generator"))
 
+import logjson                      # noqa: E402  (JSON log lines + request trace)
 import render                       # noqa: E402  (generator render-core)
 from api_client import GatewayError  # noqa: E402
 from build import SKIP_COURSES       # noqa: E402  (single source of truth for withheld courses)
@@ -148,16 +149,20 @@ def _deps():
 
 def application(environ, start_response):
     """Stdlib WSGI entry point (served by gunicorn as `app:application`)."""
-    path = environ.get("PATH_INFO", "")
-    if path == "/healthz":
-        status, headers, body = _resp(200, "ok\n", "text/plain")
-    elif path.startswith("/badges/"):
-        try:
-            status, headers, body = serve_badge(path[len("/badges/"):], **_deps())
-        except Exception:          # misconfig (e.g. missing bucket) or unexpected error —
-            log.exception("badge request failed for %s", path)  # surfaced in Cloud Run logs
-            status, headers, body = _resp(500, "badge service error\n", "text/plain")
-    else:
-        status, headers, body = _resp(404, "not found\n", "text/plain")
-    start_response(f"{status} ", list(headers.items()))
-    return [body]
+    token = logjson.begin_request(environ)   # lines written below carry this request's trace
+    try:
+        path = environ.get("PATH_INFO", "")
+        if path == "/healthz":
+            status, headers, body = _resp(200, "ok\n", "text/plain")
+        elif path.startswith("/badges/"):
+            try:
+                status, headers, body = serve_badge(path[len("/badges/"):], **_deps())
+            except Exception:          # misconfig (e.g. missing bucket) or unexpected error —
+                log.exception("badge request failed for %s", path)  # surfaced in Cloud Run logs
+                status, headers, body = _resp(500, "badge service error\n", "text/plain")
+        else:
+            status, headers, body = _resp(404, "not found\n", "text/plain")
+        start_response(f"{status} ", list(headers.items()))
+        return [body]
+    finally:
+        logjson.end_request(token)

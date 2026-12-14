@@ -25,6 +25,8 @@ repo; that one maps the website.
 
 | File | Role |
 |---|---|
+| `nginx/error-log-to-json.awk` | Turns nginx error-log lines into JSON (severity from the level; client address and user agent removed). Run by the entrypoint hook below. |
+| `nginx/40-error-log-json.sh` | Entrypoint hook: creates the error-log FIFO and starts the reader before nginx starts. |
 | `Dockerfile` | Nginx-alpine image. **Explicit `COPY` of allowlisted paths only** — never `COPY .`. Currently allows `context/`, `issuer/`, `badges/`, `.well-known/`, `README.md`. |
 | `nginx/default.conf.template` | Per-extension MIME map (`application/ld+json` for `.jsonld`), exact-match for `/issuer`, cache headers, root landing page. `^~ /badges/` owns badge serving with `try_files $uri @render` — a miss proxies to `RENDER_UPSTREAM` (injected at container start). |
 | `scripts/ci/check-allowlist.sh` | Fails CI if any repo file outside the allowlist would end up served. `IGNORED_PREFIXES` covers tooling/build/docs/signing/archive/`service` paths that are explicitly **not** served. |
@@ -45,9 +47,21 @@ The second Cloud Run service. A `/badges/` miss on the static host falls back he
 | `service/cache.py` | `GCSCache` — `get`/`put`/`list_keys`/`delete` against the render cache bucket. |
 | `service/Dockerfile` | **Root build context** — ships `generator/` (render-core + `fonts.css`) + `service/`. Runtime env: `BADGE_NETWORKS`, `BADGE_CACHE_BUCKET`, `ANDAMIO_*_API_KEY`. |
 | `service/requirements.txt` | gunicorn + google-cloud-storage. |
+| `service/logjson.py` | JSON log formatter (`severity`, trace from the request headers) and the boot-time project id. Stdlib only. See [`docs/logging.md`](docs/logging.md). |
+| `service/gunicorn.conf.py` | Gunicorn log config: its lines and the app's go through `logjson`; the access log is off. |
 | `scripts/cache-admin.py` | `invalidate` (delete cache objects — non-destructive re-render) + `reconcile [--delete]` (flag/remove orphaned objects). Mirrors `serve_badge` network logic; fails loud on inconclusive gateway errors. |
 | `.github/workflows/deploy-render.yml` | Tag-triggered deploy (`vrender-*`). Builds `service/Dockerfile`, image-only `gcloud run deploy` (preserves the service's runtime config), verifies render through the public host (a non-existent badge must 404 with the placeholder SVG). |
 | `docs/cache.md` | TTL story (max-age + GCS lifecycle), orphan-guard, cache-admin usage. |
+
+## Logging
+
+How every service writes its log lines (JSON, `severity`, request trace): [`docs/logging.md`](docs/logging.md).
+
+| File | Role |
+|---|---|
+| `issuer-service/src/log.ts` | The one helper that writes the issuer's JSON log lines, with the request trace from its headers. |
+| `scripts/ci/service-tests.sh` | The render-service test suites, run in CI. |
+| `scripts/ci/test-nginx-error-log.sh` | Tests the nginx error-line conversion against the image's own awk. |
 
 ## Badge generator
 

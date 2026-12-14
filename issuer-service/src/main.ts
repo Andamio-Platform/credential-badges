@@ -22,6 +22,7 @@ import { KmsSigner, makeEphemeralSigner } from "./signer.ts";
 import { runStartupDriftCheck } from "./drift-check.ts";
 import { createServer, type AppDeps } from "./server.ts";
 import { LayeredArtifactCache, MemoryArtifactStore } from "./cache.ts";
+import { emit, loadProjectIdFromMetadata, setLogProjectId } from "./log.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // The active key's status list, as committed: the exact bytes the static host
@@ -30,6 +31,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.join(HERE, "..", "..");
 
 async function main(): Promise<void> {
+  // Trace fields need the project id; fail-soft and bounded (see log.ts).
+  setLogProjectId(await loadProjectIdFromMetadata());
   const config = loadConfig();
   // loadConfig resolved the key through the registry (unknown names refuse to boot).
   const key: KeyEntry = config.key;
@@ -47,7 +50,8 @@ async function main(): Promise<void> {
       key,
       getOwnPublicKeyMultibase: () => signer.getPublicKeyMultibase(),
     });
-    console.error(
+    emit(
+      "INFO",
       `startup drift check PASSED (did.json source: ${didSource}; key ${verificationMethodId(key)})`,
     );
     deps = {
@@ -59,7 +63,8 @@ async function main(): Promise<void> {
       cache,
     };
   } else {
-    console.error(
+    emit(
+      "WARNING",
       "SIGNER_MODE=ephemeral — NOT PRODUCTION. Credentials are signed with an in-process throwaway key and a did:example issuer; the live-did drift check is skipped.",
     );
     const ephemeral = makeEphemeralSigner();
@@ -77,13 +82,14 @@ async function main(): Promise<void> {
 
   const server = createServer(deps);
   server.listen(config.port, () => {
-    console.error(
+    emit(
+      "INFO",
       `credential-badges-issuer listening on :${config.port} (mode: ${config.signerMode})`,
     );
   });
 }
 
 main().catch((e) => {
-  console.error(String((e as Error).stack ?? e));
+  emit("CRITICAL", String((e as Error).stack ?? e));
   process.exit(1);
 });
