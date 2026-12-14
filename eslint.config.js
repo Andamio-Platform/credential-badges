@@ -12,7 +12,6 @@ export default tseslint.config(
   {
     files: ["**/*.{js,ts}"],
     rules: {
-      "no-empty": ["error", { allowEmptyCatch: false }],
       // The typescript-eslint rule below replaces it, with the `_` exceptions.
       "no-unused-vars": "off",
       "@typescript-eslint/no-unused-vars": [

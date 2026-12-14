@@ -22,7 +22,7 @@ import {
   transcriptFileName,
 } from "./status-list-run.ts";
 import { buildStatusListCredential, encodeStatusList, reusableEncodedList } from "./status-list.ts";
-import { loadKeyRegistry, parseKeyRegistry } from "../keys/registry.ts";
+import { assertSignable, loadKeyRegistry, parseKeyRegistry } from "../keys/registry.ts";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REGISTRY = loadKeyRegistry();
@@ -269,5 +269,6 @@ test("re-signing a withdrawn key's list: the signing key must be published, and 
     }],
   };
   assert.doesNotThrow(() => assertKeyPublished(second, didAfterWithdrawal), "another published key signs the withdrawn list");
-  assert.throws(() => assertKeyPublished(first, didAfterWithdrawal), /not published in the committed did\.json/, "the withdrawn key cannot sign");
+  assert.throws(() => assertKeyPublished(first, didAfterWithdrawal), /not published in the committed did\.json/, "the withdrawn key is not published");
+  assert.throws(() => assertSignable(first), /withdrawn.*must not sign/, "the withdrawn key cannot sign, published or not");
 });

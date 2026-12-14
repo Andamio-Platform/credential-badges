@@ -18,8 +18,8 @@ import { makeDocumentLoader } from "../src/document-loader.ts";
 import { makeEphemeralSigner } from "../src/signer.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-// The live did.json is the committed one: every registry key is published, so
-// the suite holds whichever key signed the committed status list.
+// The live did.json is the committed one. The suite pins key-2026-07, which
+// signed the committed status list; withdrawing that key means re-pinning here.
 const LIVE_DID = JSON.parse(readFileSync(path.join(HERE, "..", "..", ".well-known", "did.json"), "utf8"));
 const VM_ID = "did:web:credentials.andamio.io#key-2026-07";
 // The active key comes from the registry, the same entry the issuer boots with.

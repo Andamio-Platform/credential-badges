@@ -1,5 +1,5 @@
 {
-  "//": "Editor/typecheck hygiene only. Runtime uses Node native type-stripping, not tsc — there is no build step.",
+  "//": "Type-checks the test (run on Node, so no DOM lib). The shipped andamio-badge.js is browser JS without checkJs: lint covers it, tsc does not. No build step.",
   "compilerOptions": {
     "target": "ES2022",
     "module": "NodeNext",

@@ -96,8 +96,8 @@ export function rasterize(
   fontBuffers: Buffer[],
   width: number = PNG_SIZE,
 ): Buffer {
-  // Built as a value, not inline in the options literal: the resvg-js 2.6.2
-  // typings omit `fontBuffers`, which the runtime reads.
+  // Built as a value, not inline in the options literal: the resvg-js typings
+  // omit `fontBuffers`, which the runtime reads, so a literal fails excess-property checks.
   const font = {
     loadSystemFonts: false, // determinism: never depend on the host's fonts
     fontBuffers,

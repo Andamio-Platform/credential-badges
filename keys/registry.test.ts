@@ -15,6 +15,7 @@ import {
   statusListUrl,
   verificationMethodId,
   activeKeyFromEnv,
+  assertSignable,
   kmsGcloudArgs,
   KEY_VERSION_REGION_END,
   type KeyEntry,
@@ -63,10 +64,14 @@ test("committed registry holds the two keys in chronological order, with the pin
   });
 });
 
-test("every registry key's public key is the one .well-known/did.json publishes for its fragment", () => {
+test("every published registry key is in .well-known/did.json with its public key, and no withdrawn key is", () => {
   const did = JSON.parse(readFileSync(path.join(REPO, ".well-known", "did.json"), "utf8"));
   for (const key of loadKeyRegistry()) {
     const vm = did.verificationMethod.find((m: any) => m.id === `did:web:credentials.andamio.io#${key.fragment}`);
+    if (key.revoked !== undefined) {
+      assert.equal(vm, undefined, `did.json must not publish the withdrawn fragment ${key.fragment}`);
+      continue;
+    }
     assert.ok(vm, `did.json publishes the registry fragment ${key.fragment}`);
     assert.equal(vm.publicKeyMultibase, key.publicKeyMultibase);
   }
@@ -254,4 +259,10 @@ test("activeKeyFromEnv refuses a withdrawn key, whatever the registry says about
   const keys = parseKeyRegistry(registryOf(entry({ revoked: WITHDRAWN_AT }), second));
   assert.throws(() => activeKeyFromEnv({ KMS_KEY_VERSION_NAME: KMS_NAME }, keys), /withdrawn.*must not sign/);
   assert.equal(activeKeyFromEnv({ KMS_KEY_VERSION_NAME: second.kmsKeyVersionName }, keys).fragment, "key-2026-08");
+});
+
+test("assertSignable refuses a withdrawn key and passes a published one (makeKmsSigner calls it before any KMS use)", () => {
+  const [withdrawn, published] = parseKeyRegistry(registryOf(entry({ revoked: WITHDRAWN_AT }), second));
+  assert.throws(() => assertSignable(withdrawn), /withdrawn.*must not sign/);
+  assert.equal(assertSignable(published), published);
 });

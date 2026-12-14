@@ -5,10 +5,11 @@ Scripts here are **never served**. They are the deterministic *generators* and
 lists `tools` under `IGNORED_PREFIXES`, and the Dockerfile never copies it into
 the nginx image.
 
-**Dependency-free by design.** These are CODEOWNERS-gated, security-sensitive
-paths, so they carry no third-party runtime or dev packages — they run on
+**No runtime dependencies by design.** These are CODEOWNERS-gated,
+security-sensitive paths, so they import no third-party package — they run on
 Node's native TypeScript type-stripping (Node ≥ 22.18; default in Node 24).
-No `npm install`, no `node_modules`, no lockfile, no supply-chain surface.
+Running them needs no `npm install`. Only the type check and lint use the
+dev-only tooling in the root `package.json`.
 
 ## `gen-did-json.ts` — regenerate `.well-known/did.json`
 
