@@ -11,9 +11,9 @@ PROGRAM="${AWK_PROGRAM:-nginx/error-log-to-json.awk}"
 
 run_awk() {
   if [ -n "${IMAGE:-}" ]; then
-    docker run --rm -i -v "$PWD/$PROGRAM:/tmp/program.awk:ro" --entrypoint awk "$IMAGE" -f /tmp/program.awk
+    docker run --rm -i -v "$PWD/$PROGRAM:/tmp/program.awk:ro" -e LC_ALL=C --entrypoint awk "$IMAGE" -f /tmp/program.awk
   else
-    awk -f "$PROGRAM"
+    LC_ALL=C awk -f "$PROGRAM"
   fi
 }
 
@@ -37,6 +37,8 @@ cat >"$input" <<'LOG'
 LOG
 # CR and another control character, which a heredoc line cannot hold cleanly.
 printf '2026/12/14 10:00:05 [error] 9#9: cr\rand\001ctl\n' >>"$input"
+# A byte that is not UTF-8, then a quote, a backslash and the last control byte.
+printf '2026/12/14 10:00:06 [error] 9#9: a\377b"c\\d\037e\n' >>"$input"
 
 cat >"$expected" <<'JSON'
 {"severity":"ERROR","message":"7#7: *1 connect() failed (111: Connection refused) while connecting to upstream, server: _, request: \"GET /badges/x.svg HTTP/1.1\", upstream: \"http://127.0.0.1:9/badges/x.svg\", host: \"localhost:8080\""}
@@ -52,6 +54,7 @@ cat >"$expected" <<'JSON'
 {"severity":"DEFAULT","message":"2026/12/14 10:00:04 no level here"}
 {"severity":"ERROR","message":"9#9: cr\rand\u0001ctl"}
 JSON
+printf '{"severity":"ERROR","message":"9#9: a\377b\\"c\\\\d\\u001fe"}\n' >>"$expected"
 
 actual="$(run_awk <"$input")"
 if ! diff <(printf '%s\n' "$actual") "$expected"; then

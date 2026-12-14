@@ -19,23 +19,30 @@ BEGIN {
     for (i = 1; i < 32; i++) {
         if (i != 9 && i != 13) ESC[sprintf("%c", i)] = sprintf("\\u%04x", i)
     }
-    # Matches any one of them.
-    ESC_RE = "[\\\\\"" sprintf("%c", 1) "-" sprintf("%c", 31) "]"
 }
 
-# Escape for a JSON string. Plain runs are copied whole and only the characters
-# in ESC are looked up, so a long line costs one step per escaped character, not
-# per character: the reader must keep up with nginx, whose error-log writes block
-# once the FIFO is full. The replacement comes from ESC, not a gsub replacement
-# string, because awks treat backslashes there differently.
-function json_escape(s,    out, c) {
+# Escape for a JSON string. The reader must keep up with nginx, whose error-log
+# writes block once the FIFO is full. So the line is worked in 64-byte chunks:
+# plain runs are copied whole, and the copy after each escaped character stays
+# within its chunk, so a line full of quotes stays cheap too. The regex is a
+# literal, compiled once, and needs a byte locale (the entrypoint sets LC_ALL=C):
+# under a UTF-8 locale musl's regex stops matching at an invalid byte, and the
+# rest of the line would go out unescaped. The replacement comes from ESC, not a
+# gsub replacement string, because awks treat backslashes there differently.
+function json_escape(s,    out, part, chunk, c, i, n) {
     out = ""
-    while (match(s, ESC_RE)) {
-        c = substr(s, RSTART, 1)
-        out = out substr(s, 1, RSTART - 1) ESC[c]
-        s = substr(s, RSTART + 1)
+    n = length(s)
+    for (i = 1; i <= n; i += 64) {
+        chunk = substr(s, i, 64)
+        part = ""
+        while (match(chunk, /[\\"\001-\037]/)) {
+            c = substr(chunk, RSTART, 1)
+            part = part substr(chunk, 1, RSTART - 1) ESC[c]
+            chunk = substr(chunk, RSTART + 1)
+        }
+        out = out part chunk
     }
-    return out s
+    return out
 }
 
 {
