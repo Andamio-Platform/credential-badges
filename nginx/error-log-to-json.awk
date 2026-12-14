@@ -13,29 +13,30 @@ BEGIN {
     SEV["debug"] = "DEBUG"; SEV["info"] = "INFO"; SEV["notice"] = "NOTICE"
     SEV["warn"] = "WARNING"; SEV["error"] = "ERROR"; SEV["crit"] = "CRITICAL"
     SEV["alert"] = "ALERT"; SEV["emerg"] = "EMERGENCY"
-    # What each character that needs escaping becomes: backslash, quote, tab,
-    # CR, and the other control characters as \u00XX.
-    ESC["\\"] = "\\\\"; ESC["\""] = "\\\""; ESC["\t"] = "\\t"; ESC["\r"] = "\\r"
+    # What each control character becomes: tab and CR by name, the others as
+    # \u00XX. (Backslash and quote are escaped by gsub in json_escape.)
+    ESC["\t"] = "\\t"; ESC["\r"] = "\\r"
     for (i = 1; i < 32; i++) {
         if (i != 9 && i != 13) ESC[sprintf("%c", i)] = sprintf("\\u%04x", i)
     }
 }
 
 # Escape for a JSON string. The reader must keep up with nginx, whose error-log
-# writes block once the FIFO is full. So the line is worked in 64-byte chunks:
-# plain runs are copied whole, and the copy after each escaped character stays
-# within its chunk, so a line full of quotes stays cheap too. The regex is a
-# literal, compiled once, and needs a byte locale (the entrypoint sets LC_ALL=C):
-# under a UTF-8 locale musl's regex stops matching at an invalid byte, and the
-# rest of the line would go out unescaped. The replacement comes from ESC, not a
-# gsub replacement string, because awks treat backslashes there differently.
+# writes block once the FIFO is full, and a request line can be full of quotes.
+# So backslash and quote are escaped in one gsub pass ("\\\\&" puts a backslash
+# before the match in busybox awk, gawk and mawk alike). Control bytes then come
+# from ESC, a chunk of 64 bytes at a time, so the copy after each one stays
+# short. The regexes are literals, compiled once, and need a byte locale (the
+# entrypoint sets LC_ALL=C): under a UTF-8 locale musl's regex stops matching
+# at an invalid byte, and the rest of the line would go out unescaped.
 function json_escape(s,    out, part, chunk, c, i, n) {
+    gsub(/[\\"]/, "\\\\&", s)
     out = ""
     n = length(s)
     for (i = 1; i <= n; i += 64) {
         chunk = substr(s, i, 64)
         part = ""
-        while (match(chunk, /[\\"\001-\037]/)) {
+        while (match(chunk, /[\001-\037]/)) {
             c = substr(chunk, RSTART, 1)
             part = part substr(chunk, 1, RSTART - 1) ESC[c]
             chunk = substr(chunk, RSTART + 1)
