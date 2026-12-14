@@ -25,9 +25,12 @@ export const OG_HEIGHT = 630;
 /** Rasterize a 1200x630 composition SVG to a PNG Buffer. Width-fit at OG_WIDTH
  *  reproduces the 1200x630 viewBox exactly (aspect ratio is authored in). */
 export function rasterizeCard(svg: string, fontBuffers: Buffer[]): Buffer {
+  // Built as a value, not inline in the options literal: the resvg-js 2.6.2
+  // typings omit `fontBuffers`, which the runtime reads.
+  const font = { loadSystemFonts: false, fontBuffers, defaultFontFamily: "Archivo" };
   const resvg = new Resvg(inlineCssVars(svg), {
     fitTo: { mode: "width", value: OG_WIDTH },
-    font: { loadSystemFonts: false, fontBuffers, defaultFontFamily: "Archivo" },
+    font,
   });
   return resvg.render().asPng();
 }

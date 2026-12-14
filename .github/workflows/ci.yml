@@ -300,3 +300,36 @@ jobs:
           docker rm -f cb
       - name: Test on-demand render fallback (#33) — static-first + @render proxy
         run: IMAGE=credential-badges:ci bash scripts/ci/test-nginx-fallback.sh
+
+  typecheck:
+    name: Typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install the root tooling (typescript, eslint)
+        run: npm ci
+      - name: Install package dependencies, so the type check resolves their types (issuer-service, imaging, signing have lockfiles)
+        run: |
+          npm ci --prefix imaging
+          npm ci --prefix issuer-service
+          npm ci --prefix signing
+      - name: "Type check every TypeScript package (tsc --noEmit). archive/ is retired and excluded."
+        run: npm run typecheck
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install the root tooling (typescript, eslint)
+        run: npm ci
+      - name: "Lint every TypeScript and JavaScript package (ESLint, typescript-eslint). archive/ is retired and excluded."
+        run: npm run lint

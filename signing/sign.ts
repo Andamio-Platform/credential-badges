@@ -62,7 +62,6 @@ import {
   makeDocumentLoader,
   fetchLiveDidDocument,
   clearContextCache,
-  ISSUER_DID,
 } from "./document-loader.ts";
 import {
   rawPublicKeyToMultibase,

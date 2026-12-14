@@ -29,7 +29,6 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-// @ts-ignore — no bundled types
 import jsonld from "jsonld";
 
 import { makeDocumentLoader, ANDAMIO_CONTEXT_URL } from "./document-loader.ts";

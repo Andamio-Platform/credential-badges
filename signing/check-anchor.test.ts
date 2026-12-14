@@ -24,7 +24,6 @@ const REAL_SLTS = [
   "I can find the documentation and resources that support Andamio Issuer.",
 ];
 
-const TX_LIMIT = 50;
 const TOTAL_ROWS = 10_000;
 const PINNED_INDEX = 9_000; // 0-based position of the claim tx in the index
 const SLOT_STEP = 5;

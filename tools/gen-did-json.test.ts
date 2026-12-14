@@ -37,7 +37,6 @@ MCowBQYDK2VwAyEA/S3QDL5HoXqV4edAmIasbL99oPbJPWfwBZ0fHUyf8MA=
 const V2_RAW_HEX = "fd2dd00cbe47a17a95e1e7409886ac6cbf7da0f6c93d67f0059d1f1d4c9ff0c0";
 const V2_MULTIBASE = "z6MkwVZi8ffxScv21qvgyeQeXdJcvVQz2f8SBN5tnEn6SHiX";
 
-const DID = "did:web:credentials.andamio.io";
 const ACTIVE_KMS_NAME =
   "projects/andamio-credentials/locations/us-central1/keyRings/credential-badges-issuer/cryptoKeys/vc-sign-ed25519/cryptoKeyVersions/1";
 const V2_KMS_NAME =

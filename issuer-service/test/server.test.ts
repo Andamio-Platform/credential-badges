@@ -96,7 +96,7 @@ test("happy path: serves a signed OB3 VC that round-trips through the loopback v
     const res = await fetch(h.url(GOOD_PATH));
     assert.equal(res.status, 200);
     assert.equal(res.headers.get("content-type"), "application/ld+json");
-    const vc = await res.json();
+    const vc: any = await res.json();
 
     // Shape: the Rung-8.3 final dialect.
     assert.deepEqual(vc["@context"], [
@@ -157,7 +157,7 @@ test("the status entry and cache key follow the active key, not the first regist
   try {
     const res = await fetch(h.url(GOOD_PATH));
     assert.equal(res.status, 200);
-    const vc = await res.json();
+    const vc: any = await res.json();
     assert.equal(vc.credentialStatus.statusListCredential, "https://credentials.andamio.io/status/key-epoch-2099-01.json");
     assert.equal(vc.credentialStatus.statusListIndex, "5");
     const expectedKey = artifactCacheKey({
@@ -260,7 +260,7 @@ test("gate refuses a tampered subject: recipient who never claimed -> 404 unknow
       h.url(`/credentials/mainnet/${SUBJECT.courseId}/${SUBJECT.sltHash}/mallory`),
     );
     assert.equal(res.status, 404);
-    const body = await res.json();
+    const body: any = await res.json();
     assert.equal(body.error, "unknown-claim");
     assert.ok(body.reason.length > 0, "refusal body must say why");
     assert.equal(h.signCalls(), 0, "no signer call on a gate refusal");
@@ -290,7 +290,7 @@ test("gate refuses tampered SLT text -> 422 anchor-mismatch with the reason, sig
   try {
     const res = await fetch(h.url(GOOD_PATH));
     assert.equal(res.status, 422);
-    const body = await res.json();
+    const body: any = await res.json();
     assert.equal(body.error, "anchor-mismatch");
     assert.match(body.reason, /does not match the on-chain commitment/);
     assert.equal(h.signCalls(), 0);
@@ -304,7 +304,7 @@ test("malformed params -> 400 with ZERO upstream calls", async () => {
   try {
     const res = await fetch(h.url("/credentials/mainnet/nothex/alsonothex/james"));
     assert.equal(res.status, 400);
-    assert.equal((await res.json()).error, "invalid-params");
+    assert.equal((await res.json() as any).error, "invalid-params");
     assert.equal(h.scanCalls.length, 0);
     assert.equal(h.signCalls(), 0);
   } finally {
@@ -319,7 +319,7 @@ test("valid-but-other network -> 404 wrong-network; unknown network -> 400", asy
       h.url(`/credentials/preprod/${SUBJECT.courseId}/${SUBJECT.sltHash}/james`),
     );
     assert.equal(preprod.status, 404);
-    assert.equal((await preprod.json()).error, "wrong-network");
+    assert.equal((await preprod.json() as any).error, "wrong-network");
 
     const bogus = await fetch(
       h.url(`/credentials/devnet/${SUBJECT.courseId}/${SUBJECT.sltHash}/james`),
@@ -338,7 +338,7 @@ test("unregistered badge -> 404 unknown-badge with ZERO upstream calls", async (
       h.url(`/credentials/mainnet/${"a".repeat(56)}/${"b".repeat(64)}/james`),
     );
     assert.equal(res.status, 404);
-    assert.equal((await res.json()).error, "unknown-badge");
+    assert.equal((await res.json() as any).error, "unknown-badge");
     assert.equal(h.scanCalls.length, 0);
   } finally {
     await h.close();
@@ -370,7 +370,7 @@ test("signing backend failure -> 502, no partial artifact, nothing cached", asyn
   try {
     const res = await fetch(h.url(GOOD_PATH));
     assert.equal(res.status, 502);
-    assert.equal((await res.json()).error, "signing-unavailable");
+    assert.equal((await res.json() as any).error, "signing-unavailable");
     // A retry hits the gate + signer again (nothing was cached) and fails the
     // same way — still no partial artifact.
     const retry = await fetch(h.url(GOOD_PATH));
@@ -393,7 +393,7 @@ test("signer returns a signature that fails the post-sign loopback verify -> 502
   try {
     const res = await fetch(h.url(GOOD_PATH));
     assert.equal(res.status, 502);
-    assert.equal((await res.json()).error, "signing-unavailable");
+    assert.equal((await res.json() as any).error, "signing-unavailable");
     // Nothing was cached: a retry re-runs the pipeline (and fails again).
     const retry = await fetch(h.url(GOOD_PATH));
     assert.equal(retry.status, 502);
@@ -415,7 +415,7 @@ test("indexer outage -> 503 upstream-unavailable, never a refusal, signer never 
   try {
     const res = await fetch(h.url(GOOD_PATH));
     assert.equal(res.status, 503);
-    assert.equal((await res.json()).error, "upstream-unavailable");
+    assert.equal((await res.json() as any).error, "upstream-unavailable");
     assert.equal(h.signCalls(), 0);
   } finally {
     await h.close();
