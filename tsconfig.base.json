@@ -1,0 +1,19 @@
+{
+  "//": "Shared type-check settings for every TypeScript package. Editor/typecheck hygiene only: runtime uses Node native type-stripping, not tsc, so there is no build step. typescript is a root devDependency.",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": [
+      "ES2022"
+    ],
+    "types": [
+      "node"
+    ],
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true
+  }
+}

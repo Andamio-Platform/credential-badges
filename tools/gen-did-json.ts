@@ -30,6 +30,7 @@ import { pathToFileURL } from "node:url";
 import {
   activeKeyFromEnv,
   ISSUER_DID,
+  isWithdrawn,
   kmsGcloudArgs,
   loadKeyRegistry,
   type KeyEntry,
@@ -136,7 +137,7 @@ export function buildDidDocument(
   allKeys: readonly Pick<KeyEntry, "fragment" | "publicKeyMultibase" | "revoked">[],
   did: string = DID,
 ) {
-  const keys = allKeys.filter((k) => k.revoked === undefined);
+  const keys = allKeys.filter((k) => !isWithdrawn(k));
   const ids = keys.map((k) => `${did}#${k.fragment}`);
   return {
     "@context": [

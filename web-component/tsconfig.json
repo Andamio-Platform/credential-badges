@@ -1,17 +1,10 @@
 {
-  "//": "Type-checks the test (run on Node, so no DOM lib). The shipped andamio-badge.js is browser JS without checkJs: lint covers it, tsc does not. No build step.",
+  "//": "Type-checks the test (run on Node, so no DOM lib). The shipped andamio-badge.js is browser JS without checkJs: lint covers it, tsc does not.",
+  "extends": "../tsconfig.base.json",
   "compilerOptions": {
-    "target": "ES2022",
-    "module": "NodeNext",
-    "moduleResolution": "NodeNext",
-    "lib": ["ES2022"],
-    "types": ["node"],
-    "strict": true,
-    "noEmit": true,
-    "allowImportingTsExtensions": true,
-    "allowJs": true,
-    "esModuleInterop": true,
-    "skipLibCheck": true
+    "allowJs": true
   },
-  "include": ["*.ts"]
+  "include": [
+    "*.ts"
+  ]
 }

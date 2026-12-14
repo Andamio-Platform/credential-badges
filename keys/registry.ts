@@ -66,6 +66,21 @@ function requireString(obj: any, field: string, where: string, re: RegExp, what:
   return v;
 }
 
+/** Reads a required UTC instant field (YYYY-MM-DDTHH:MM:SSZ) that names a real
+ *  calendar time: 2026-02-30T00:00:00Z matches the pattern and is refused here. */
+function requireUtcInstant(obj: any, field: string, where: string): string {
+  const v = requireString(obj, field, where, EPOCH_START_RE, "an ISO-8601 UTC instant (YYYY-MM-DDTHH:MM:SSZ)");
+  if (Number.isNaN(Date.parse(v)) || new Date(v).toISOString().slice(0, 19) + "Z" !== v) {
+    fail(`${where} ${field} is not a real instant: ${v}`);
+  }
+  return v;
+}
+
+/** True when the key is withdrawn: it signs nothing and did.json leaves it out. */
+export function isWithdrawn(key: Pick<KeyEntry, "revoked">): boolean {
+  return key.revoked !== undefined;
+}
+
 /** Validates a parsed registry document and returns its entries. */
 export function parseKeyRegistry(doc: unknown): KeyEntry[] {
   const list = (doc as any)?.keys;
@@ -87,18 +102,10 @@ export function parseKeyRegistry(doc: unknown): KeyEntry[] {
       fragment: requireString(raw, "fragment", where, FRAGMENT_RE, "a URL-safe fragment"),
       statusListFile: requireString(raw, "statusListFile", where, STATUS_FILE_RE, "a path under status/ ending in .json"),
       statusListBit: raw.statusListBit,
-      epochStart: requireString(raw, "epochStart", where, EPOCH_START_RE, "an ISO-8601 UTC instant (YYYY-MM-DDTHH:MM:SSZ)"),
+      epochStart: requireUtcInstant(raw, "epochStart", where),
       publicKeyMultibase: requireString(raw, "publicKeyMultibase", where, MULTIBASE_BASE58BTC_RE, "multibase base58btc (z-prefixed)"),
     };
-    if (Number.isNaN(Date.parse(entry.epochStart)) || new Date(entry.epochStart).toISOString().slice(0, 19) + "Z" !== entry.epochStart) {
-      fail(`${where} epochStart is not a real instant: ${entry.epochStart}`);
-    }
-    if ("revoked" in raw) {
-      entry.revoked = requireString(raw, "revoked", where, EPOCH_START_RE, "an ISO-8601 UTC dateTime (YYYY-MM-DDTHH:MM:SSZ)");
-      if (Number.isNaN(Date.parse(entry.revoked)) || new Date(entry.revoked).toISOString().slice(0, 19) + "Z" !== entry.revoked) {
-        fail(`${where} revoked is not a real instant: ${entry.revoked}`);
-      }
-    }
+    if ("revoked" in raw) entry.revoked = requireUtcInstant(raw, "revoked", where);
     const bit = entry.statusListBit;
     if (!Number.isInteger(bit) || bit < 0 || bit >= KEY_VERSION_REGION_END) {
       fail(`${where} statusListBit must be an integer in [0, ${KEY_VERSION_REGION_END}) (the key-version region), got ${JSON.stringify(bit)}`);
@@ -120,7 +127,7 @@ export function parseKeyRegistry(doc: unknown): KeyEntry[] {
   // The last entry is the active key (publish order, oldest first); the key that
   // signs now is never withdrawn. Publish its replacement first, then withdraw it.
   const last = entries.length - 1;
-  if (entries[last].revoked !== undefined) {
+  if (isWithdrawn(entries[last])) {
     fail(`keys[${last}] is the last entry, the active key, and cannot be withdrawn; publish its replacement after it first`);
   }
   return entries;
@@ -134,7 +141,7 @@ export function loadKeyRegistry(file: string = KEY_REGISTRY_FILE): KeyEntry[] {
 /** Refuses a withdrawn key. Every signing path resolves its key through here or
  *  through activeKeyFromEnv, so a withdrawal holds even before did.json is regenerated. */
 export function assertSignable(key: KeyEntry): KeyEntry {
-  if (key.revoked !== undefined) {
+  if (isWithdrawn(key)) {
     throw new KeyRegistryError(
       `${verificationMethodId(key)} was withdrawn (revoked ${key.revoked}) and must not sign; sign with a published key (signing/README.md)`,
     );
