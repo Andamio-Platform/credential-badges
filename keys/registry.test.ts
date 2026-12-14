@@ -216,3 +216,42 @@ test("statusListBit is bounded to the key-version region: 63 is the last usable 
   assert.throws(() => parseKeyRegistry(registryOf(entry({ statusListBit: 64 }))), /statusListBit/);
   assert.equal(KEY_VERSION_REGION_END, 64);
 });
+
+// Withdrawal: a compromised key is marked `revoked` (an ISO dateTime). It stays
+// a registered list, but it never signs and is left out of did.json.
+const WITHDRAWN_AT = "2026-12-14T09:30:00Z";
+const second = {
+  kmsKeyVersionName: KMS_NAME.replace("/1", "/2"),
+  fragment: "key-2026-08",
+  statusListFile: "status/key-epoch-2026-08.json",
+  statusListBit: 1,
+  epochStart: "2026-08-01T00:00:00Z",
+  publicKeyMultibase: "z6MkwVZi8ffxScv21qvgyeQeXdJcvVQz2f8SBN5tnEn6SHiX",
+};
+
+test("parse accepts a withdrawn entry that is not the last, keeps its revoked instant and its registered list", () => {
+  const keys = parseKeyRegistry(registryOf(entry({ revoked: WITHDRAWN_AT }), second));
+  assert.equal(keys[0].revoked, WITHDRAWN_AT);
+  assert.equal(keys[0].statusListFile, "status/key-epoch-2026-07.json");
+  assert.equal(keys[0].statusListBit, 0);
+  assert.equal(keys[1].revoked, undefined, "a published key carries no revoked field");
+});
+
+test("parse refuses a withdrawn entry that is the last (active) key", () => {
+  assert.throws(
+    () => parseKeyRegistry(registryOf(entry(), { ...second, epochStart: "2026-08-01T00:00:00Z", revoked: WITHDRAWN_AT })),
+    /last entry.*cannot be withdrawn/,
+  );
+});
+
+test("parse refuses a revoked value that is not a real UTC dateTime", () => {
+  for (const revoked of ["2026-12-14", "yesterday", "2026-12-14T09:30:00+02:00", "2026-02-30T00:00:00Z", "2026-13-01T00:00:00Z", ""]) {
+    assert.throws(() => parseKeyRegistry(registryOf(entry({ revoked }), second)), /revoked/, revoked);
+  }
+});
+
+test("activeKeyFromEnv refuses a withdrawn key, whatever the registry says about it", () => {
+  const keys = parseKeyRegistry(registryOf(entry({ revoked: WITHDRAWN_AT }), second));
+  assert.throws(() => activeKeyFromEnv({ KMS_KEY_VERSION_NAME: KMS_NAME }, keys), /withdrawn.*must not sign/);
+  assert.equal(activeKeyFromEnv({ KMS_KEY_VERSION_NAME: second.kmsKeyVersionName }, keys).fragment, "key-2026-08");
+});

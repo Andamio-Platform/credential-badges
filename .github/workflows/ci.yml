@@ -78,7 +78,7 @@ jobs:
         run: docker build -f issuer-service/Dockerfile -t credential-badges-issuer:ci .
       - name: "Container smoke — ephemeral signer mode: boots without KMS, /healthz serves, malformed params 400 with no upstream call, non-/credentials routes 404"
         run: |
-          docker run -d --name cbi -p 8081:8080 -e SIGNER_MODE=ephemeral -e KMS_KEY_VERSION_NAME="$(jq -r '.keys[0].kmsKeyVersionName' keys/registry.json)" credential-badges-issuer:ci
+          docker run -d --name cbi -p 8081:8080 -e SIGNER_MODE=ephemeral -e KMS_KEY_VERSION_NAME="$(jq -r '.keys[-1].kmsKeyVersionName' keys/registry.json)" credential-badges-issuer:ci
           sleep 2
           code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8081/healthz)
           echo "/healthz -> $code (expected 200)"

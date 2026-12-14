@@ -14,7 +14,8 @@ No `npm install`, no `node_modules`, no lockfile, no supply-chain surface.
 
 The DID document served at `did:web:credentials.andamio.io` is a **deterministic
 projection of `keys/registry.json`**: one `verificationMethod` and one
-`assertionMethod` entry per registry key, in registry order. This tool is
+`assertionMethod` entry per registry key, in registry order, except a withdrawn
+key (`revoked` set), which is left out of both. This tool is
 the source-of-truth generator; the committed `.well-known/did.json` is its
 output. **Never hand-edit the committed file — regenerate it here.**
 

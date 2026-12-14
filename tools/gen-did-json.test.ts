@@ -222,3 +222,13 @@ test("base58Decode rejects characters outside the base58 alphabet", () => {
 test("rawPublicKeyToMultibase rejects a wrong-length key", () => {
   assert.throws(() => rawPublicKeyToMultibase(new Uint8Array(31)), /expected 32-byte/);
 });
+
+test("a withdrawn key is left out of verificationMethod and assertionMethod; did.json never carries `revoked`", () => {
+  const doc: any = buildDidDocument([
+    { fragment: "key-a", publicKeyMultibase: EXPECTED_MULTIBASE, revoked: "2026-12-14T09:30:00Z" },
+    { fragment: "key-b", publicKeyMultibase: V2_MULTIBASE },
+  ], "did:example:withdrawn");
+  assert.deepEqual(doc.verificationMethod.map((m: any) => m.id), ["did:example:withdrawn#key-b"]);
+  assert.deepEqual(doc.assertionMethod, ["did:example:withdrawn#key-b"]);
+  assert.doesNotMatch(serializeDidDocument(doc), /revoked|key-a|z6Mkhnh1/);
+});

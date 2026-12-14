@@ -96,9 +96,9 @@ test("identifiers are internally consistent for every key", () => {
   }
 });
 
-test("the published keys are the keys/registry.json entries, in registry order", () => {
+test("the published keys are the keys/registry.json entries that are not withdrawn, in registry order", () => {
   const doc = readCommittedDoc();
-  const registry = loadKeyRegistry();
+  const registry = loadKeyRegistry().filter((k) => k.revoked === undefined);
   assert.deepEqual(doc.verificationMethod.map((vm: any) => fragmentOf(vm.id)), registry.map((k) => k.fragment));
   for (const key of registry) {
     const vm = doc.verificationMethod.find((m: any) => fragmentOf(m.id) === key.fragment);

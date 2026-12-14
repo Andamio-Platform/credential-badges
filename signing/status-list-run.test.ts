@@ -22,7 +22,7 @@ import {
   transcriptFileName,
 } from "./status-list-run.ts";
 import { buildStatusListCredential, encodeStatusList, reusableEncodedList } from "./status-list.ts";
-import { loadKeyRegistry } from "../keys/registry.ts";
+import { loadKeyRegistry, parseKeyRegistry } from "../keys/registry.ts";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REGISTRY = loadKeyRegistry();
@@ -251,3 +251,23 @@ test("placeSignedList: a transcriber that throws synchronously still removes the
   assert.deepEqual(readdirSync(dir), []);
 });
 
+
+test("re-signing a withdrawn key's list: the signing key must be published, and the covered (withdrawn) key need not be", () => {
+  const [first, second] = parseKeyRegistry({
+    keys: [
+      { ...REGISTRY[0], revoked: "2026-12-14T09:30:00Z" },
+      REGISTRY[1],
+    ],
+  });
+  // The did.json after withdrawal: the withdrawn key's verificationMethod is gone.
+  const didAfterWithdrawal = {
+    verificationMethod: [{
+      id: `${ISSUER_DID}#${second.fragment}`,
+      type: "Multikey",
+      controller: ISSUER_DID,
+      publicKeyMultibase: second.publicKeyMultibase,
+    }],
+  };
+  assert.doesNotThrow(() => assertKeyPublished(second, didAfterWithdrawal), "another published key signs the withdrawn list");
+  assert.throws(() => assertKeyPublished(first, didAfterWithdrawal), /not published in the committed did\.json/, "the withdrawn key cannot sign");
+});

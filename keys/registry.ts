@@ -45,6 +45,11 @@ export interface KeyEntry {
   epochStart: string;
   /** Committed public key, multibase base58btc (same value as did.json). */
   publicKeyMultibase: string;
+  /** Set when the key is withdrawn (compromised): the UTC instant it was revoked
+   *  (xsd:dateTime, W3C Controlled Identifiers `revoked`). A withdrawn key never
+   *  signs and gen-did-json leaves it out of did.json; its status list stays
+   *  registered and is re-signed by another published key. Absent for a published key. */
+  revoked?: string;
 }
 
 export class KeyRegistryError extends Error {}
@@ -71,7 +76,7 @@ export function parseKeyRegistry(doc: unknown): KeyEntry[] {
   const fragments = new Set<string>();
   const files = new Set<string>();
   let previousEpoch: string | undefined;
-  return list.map((raw: any, i: number): KeyEntry => {
+  const entries = list.map((raw: any, i: number): KeyEntry => {
     const where = `keys[${i}]:`;
     if (typeof raw !== "object" || raw === null) fail(`${where} must be an object`);
     for (const field of ["kmsKeyVersionName", "fragment", "statusListFile", "statusListBit", "epochStart", "publicKeyMultibase"]) {
@@ -87,6 +92,12 @@ export function parseKeyRegistry(doc: unknown): KeyEntry[] {
     };
     if (Number.isNaN(Date.parse(entry.epochStart)) || new Date(entry.epochStart).toISOString().slice(0, 19) + "Z" !== entry.epochStart) {
       fail(`${where} epochStart is not a real instant: ${entry.epochStart}`);
+    }
+    if ("revoked" in raw) {
+      entry.revoked = requireString(raw, "revoked", where, EPOCH_START_RE, "an ISO-8601 UTC dateTime (YYYY-MM-DDTHH:MM:SSZ)");
+      if (Number.isNaN(Date.parse(entry.revoked)) || new Date(entry.revoked).toISOString().slice(0, 19) + "Z" !== entry.revoked) {
+        fail(`${where} revoked is not a real instant: ${entry.revoked}`);
+      }
     }
     const bit = entry.statusListBit;
     if (!Number.isInteger(bit) || bit < 0 || bit >= KEY_VERSION_REGION_END) {
@@ -106,11 +117,29 @@ export function parseKeyRegistry(doc: unknown): KeyEntry[] {
     previousEpoch = entry.epochStart;
     return entry;
   });
+  // The last entry is the active key (publish order, oldest first); the key that
+  // signs now is never withdrawn. Publish its replacement first, then withdraw it.
+  const last = entries.length - 1;
+  if (entries[last].revoked !== undefined) {
+    fail(`keys[${last}] is the last entry, the active key, and cannot be withdrawn; publish its replacement after it first`);
+  }
+  return entries;
 }
 
 /** Reads and validates the registry file. Throws KeyRegistryError when invalid. */
 export function loadKeyRegistry(file: string = KEY_REGISTRY_FILE): KeyEntry[] {
   return parseKeyRegistry(JSON.parse(readFileSync(file, "utf8")));
+}
+
+/** Refuses a withdrawn key. Every signing path resolves its key through here or
+ *  through activeKeyFromEnv, so a withdrawal holds even before did.json is regenerated. */
+export function assertSignable(key: KeyEntry): KeyEntry {
+  if (key.revoked !== undefined) {
+    throw new KeyRegistryError(
+      `${verificationMethodId(key)} was withdrawn (revoked ${key.revoked}) and must not sign; sign with a published key (signing/README.md)`,
+    );
+  }
+  return key;
 }
 
 /** The entry for a KMS key version name. Unknown names are a hard error. */
@@ -145,7 +174,7 @@ export function activeKeyFromEnv(
       "KMS_KEY_VERSION_NAME is required (full CryptoKeyVersion resource name; it must be in keys/registry.json)",
     );
   }
-  return findKeyByKmsName(keys, name);
+  return assertSignable(findKeyByKmsName(keys, name));
 }
 
 /** gcloud arguments for a key version, derived from its resource name. */
