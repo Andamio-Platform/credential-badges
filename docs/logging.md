@@ -1,6 +1,6 @@
 # Logging
 
-All three Cloud Run services write one JSON object per line. Each line has:
+Once running, all three Cloud Run services write one JSON object per line. Each line has:
 
 - `severity`: `DEBUG`, `INFO`, `NOTICE`, `WARNING`, `ERROR`, `CRITICAL`, `ALERT` or `EMERGENCY`, or `DEFAULT` for an nginx error-log line whose level could not be read. Cloud Logging reads it as the level.
 - `message`: the human-readable text.
@@ -17,6 +17,6 @@ The platform request log is the record of requests. The services do not write a 
 
 Health and uptime probes (`/healthz` on the render and issuer services, and the static host's probes) write no application line.
 
-Client privacy: a client's IP address and user agent never appear in an application log line. The nginx reader removes the `client:` field, and cuts a line that carries a user agent at that field, before it writes a line.
+Client privacy: a client's IP address and user agent are kept out of application log lines. nginx writes the client address in its `client:` field, which the reader removes, and a line that carries a user agent is cut at that field.
 
 Tests: `scripts/ci/service-tests.sh` (render service), `scripts/ci/test-nginx-error-log.sh` (the nginx line conversion, run against the image's own awk in CI), and the issuer suite (`npm test` in `issuer-service/`).

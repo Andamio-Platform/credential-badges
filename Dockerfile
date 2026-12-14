@@ -21,9 +21,9 @@ RUN rm -rf /usr/share/nginx/html/* /etc/nginx/conf.d/default.conf
 
 # Error log: nginx writes its error log to a FIFO, and the entrypoint hook below
 # reads it and writes one JSON line per error (severity from the nginx level).
-# The stock error_log in nginx.conf is a file at notice level; it is repointed
-# here at warn, so notice and info lines are dropped on purpose. The grep fails the build if the
-# stock line ever changes shape.
+# The stock error_log in nginx.conf (error.log, a symlink to stderr) is at
+# notice level; it is repointed here at warn, so notice and info lines are
+# dropped on purpose. The grep fails the build if the stock line changes shape.
 RUN sed -i 's|^error_log .*|error_log /var/log/nginx/error.fifo warn;|' /etc/nginx/nginx.conf \
  && grep -qx 'error_log /var/log/nginx/error.fifo warn;' /etc/nginx/nginx.conf
 COPY nginx/error-log-to-json.awk /etc/nginx/error-log-to-json.awk

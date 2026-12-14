@@ -28,7 +28,7 @@ const KMS_VERSION_NAME_RE =
 const FRAGMENT_RE = /^[A-Za-z0-9._-]+$/;
 const STATUS_FILE_RE = /^status\/[A-Za-z0-9._-]+\.json$/;
 const MULTIBASE_BASE58BTC_RE = /^z[1-9A-HJ-NP-Za-km-z]+$/;
-const EPOCH_START_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+const UTC_INSTANT_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 
 export interface KeyEntry {
   /** Full CryptoKeyVersion resource name (the KMS_KEY_VERSION_NAME value). */
@@ -69,7 +69,7 @@ function requireString(obj: any, field: string, where: string, re: RegExp, what:
 /** Reads a required UTC instant field (YYYY-MM-DDTHH:MM:SSZ) that names a real
  *  calendar time: 2026-02-30T00:00:00Z matches the pattern and is refused here. */
 function requireUtcInstant(obj: any, field: string, where: string): string {
-  const v = requireString(obj, field, where, EPOCH_START_RE, "an ISO-8601 UTC instant (YYYY-MM-DDTHH:MM:SSZ)");
+  const v = requireString(obj, field, where, UTC_INSTANT_RE, "an ISO-8601 UTC instant (YYYY-MM-DDTHH:MM:SSZ)");
   if (Number.isNaN(Date.parse(v)) || new Date(v).toISOString().slice(0, 19) + "Z" !== v) {
     fail(`${where} ${field} is not a real instant: ${v}`);
   }

@@ -300,11 +300,15 @@ jobs:
           docker rm -f cb
       - name: Test on-demand render fallback (#33) — static-first + @render proxy
         run: IMAGE=credential-badges:ci bash scripts/ci/test-nginx-fallback.sh
-      - name: "nginx error log is JSON — a render-fallback failure logs one error line with a severity and no client address or user agent, the awk program the image ships passes its sample-line test, and the access log writes nothing"
+      # A render-fallback failure must log one JSON error line with a severity
+      # and without nginx's client field; a 200 must log nothing (access log
+      # off). Then the awk program's sample-line test runs under the image's
+      # busybox awk.
+      - name: nginx error log is JSON
         run: |
           docker run -d --name cb-log -p 8082:8080 credential-badges:ci
           sleep 2
-          curl -s -o /dev/null -H 'X-Forwarded-For: 203.0.113.9' -A 'ci-probe/1.0' \
+          curl -s -o /dev/null \
             "http://localhost:8082/badges/deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef.0000000000000000000000000000000000000000000000000000000000000000.svg"
           curl -s -o /dev/null http://localhost:8082/context/v0.jsonld
           sleep 1
@@ -312,7 +316,7 @@ jobs:
           docker rm -f cb-log >/dev/null
           printf '%s\n' "$logs"
           grep -q '"severity":"ERROR"' <<<"$logs" || { echo "no ERROR-severity JSON line from nginx"; exit 1; }
-          if grep -Eq '203\.0\.113\.9|ci-probe' <<<"$logs"; then echo "client address or user agent reached the log"; exit 1; fi
+          if grep -Eq 'client: |user agent:' <<<"$logs"; then echo "nginx client field or user agent reached the log"; exit 1; fi
           if grep -q 'GET /context/v0\.jsonld' <<<"$logs"; then echo "access-log style line written for a 200"; exit 1; fi
           while IFS= read -r line; do jq -e . <<<"$line" >/dev/null || { echo "not JSON: $line"; exit 1; }; done <<<"$logs"
           echo "nginx error log: every line is one JSON object with a severity; no client address"
@@ -325,7 +329,10 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - name: "Render-service suites (app routing and health, badge cache, JSON log formatter and request trace) — stdlib only, the same Python minor as service/Dockerfile. These ran nowhere before, so they are wired here (docs/solutions/workflow-issues/unwired-test-suites-silently-rot.md)."
+      # Stdlib only, on the same Python minor as service/Dockerfile. These
+      # suites ran nowhere before
+      # (docs/solutions/workflow-issues/unwired-test-suites-silently-rot.md).
+      - name: Render-service tests
         run: bash scripts/ci/service-tests.sh
 
   typecheck:

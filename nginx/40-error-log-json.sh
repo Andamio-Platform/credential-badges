@@ -9,9 +9,10 @@ rm -f "$FIFO"
 mkfifo -m 600 "$FIFO"
 
 # Started before nginx on purpose: opening a FIFO for writing blocks until a
-# reader exists, so nginx's own open waits for this reader. If the reader exits
-# abnormally, say so on the log: nginx error lines would otherwise vanish quietly.
+# reader exists, so nginx's own open waits for this reader. The reader only ends
+# when something is wrong (a crash, or every writer closing the FIFO), so any
+# exit is said on the log: nginx error lines would otherwise vanish quietly.
 (
-    awk -f /etc/nginx/error-log-to-json.awk < "$FIFO" ||
-        printf '%s\n' '{"severity":"CRITICAL","message":"nginx error-log reader exited; nginx error lines are not being forwarded"}'
+    awk -f /etc/nginx/error-log-to-json.awk < "$FIFO" || true
+    printf '%s\n' '{"severity":"CRITICAL","message":"nginx error-log reader exited; nginx error lines are not being forwarded"}'
 ) &

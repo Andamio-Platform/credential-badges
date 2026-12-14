@@ -6,34 +6,36 @@
 # severity follows nginx's level name. The client address (`client: <ip>`) is
 # removed, and a line that carries a user agent is cut at `, user agent:`: the
 # agent is client-controlled and may hold quotes, so no closing delimiter can be
-# trusted, and the fields after it go too. A client's raw IP and user agent never
-# appear in an application log line.
+# trusted, and the fields after it go too. So the client address nginx writes
+# there, and the user agent, do not reach the log line.
 
 BEGIN {
     SEV["debug"] = "DEBUG"; SEV["info"] = "INFO"; SEV["notice"] = "NOTICE"
     SEV["warn"] = "WARNING"; SEV["error"] = "ERROR"; SEV["crit"] = "CRITICAL"
     SEV["alert"] = "ALERT"; SEV["emerg"] = "EMERGENCY"
-    # Control characters other than tab and CR (those have short escapes).
+    # What each character that needs escaping becomes: backslash, quote, tab,
+    # CR, and the other control characters as \u00XX.
+    ESC["\\"] = "\\\\"; ESC["\""] = "\\\""; ESC["\t"] = "\\t"; ESC["\r"] = "\\r"
     for (i = 1; i < 32; i++) {
-        if (i != 9 && i != 13) CTRL[sprintf("%c", i)] = sprintf("\\u%04x", i)
+        if (i != 9 && i != 13) ESC[sprintf("%c", i)] = sprintf("\\u%04x", i)
     }
+    # Matches any one of them.
+    ESC_RE = "[\\\\\"" sprintf("%c", 1) "-" sprintf("%c", 31) "]"
 }
 
-# Escape for a JSON string. Built one character at a time: gsub replacement
-# strings treat backslashes differently across awk implementations.
-function json_escape(s,    out, i, n, c) {
+# Escape for a JSON string. Plain runs are copied whole and only the characters
+# in ESC are looked up, so a long line costs one step per escaped character, not
+# per character: the reader must keep up with nginx, whose error-log writes block
+# once the FIFO is full. The replacement comes from ESC, not a gsub replacement
+# string, because awks treat backslashes there differently.
+function json_escape(s,    out, c) {
     out = ""
-    n = length(s)
-    for (i = 1; i <= n; i++) {
-        c = substr(s, i, 1)
-        if (c == "\\") out = out "\\\\"
-        else if (c == "\"") out = out "\\\""
-        else if (c == "\t") out = out "\\t"
-        else if (c == "\r") out = out "\\r"
-        else if (c in CTRL) out = out CTRL[c]
-        else out = out c
+    while (match(s, ESC_RE)) {
+        c = substr(s, RSTART, 1)
+        out = out substr(s, 1, RSTART - 1) ESC[c]
+        s = substr(s, RSTART + 1)
     }
-    return out
+    return out s
 }
 
 {
