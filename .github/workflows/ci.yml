@@ -27,7 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
       - name: did.json regenerator + key-pin invariant (self-consistency guard)
@@ -41,7 +41,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
       - name: "Signing-package hardening tests (issue #54) and key registry tests — hermetic: fetch is mocked, no KMS, no npm install (the tested modules are dependency-free)"
@@ -51,7 +51,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
       - name: "Signed-artifact expansion pin — canonicalizes the committed signed artifacts (signed-credential.json and every served status list in keys/registry.json) under the COMMITTED context/v1.jsonld and pins the RDF dataset hash, so no context PR can silently change what the committed proofs were computed over. Also verifies every committed status-list proof against the committed did.json, and the any-published-key-signs-any-list check. Needs the signing package's npm deps (npm ci — not in the hermetic job); network touches only the version-pinned immutable W3C/OB3 contexts."
@@ -66,7 +66,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - name: "Issuer-service test suite (Rung 8.4) — hermetic: Andamioscan responses are recorded fixtures, contexts are vendored + integrity-pinned, signing runs through the ephemeral Ed25519 seam (no KMS, no network). Covers the full request path: gate -> map -> sign -> loopback verify, cache single-sign invariant, tampered-subject refusals, startup drift-check fail-closed paths."
@@ -104,7 +104,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
       - name: "Imaging suite (#69) — rasterize badge SVGs to PNG + compose 1200x630 OG cards with resvg (@resvg/resvg-js pinned). Covers the CSS-custom-property inlining and embedded-font handling the spot-check required. Isolated npm package so the stdlib-only generator-tests job stays hermetic."
@@ -120,7 +120,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
       - name: "andamio-badge web component (#74) — pure-render tests (attributes, URLs, baked-aware state gate, escaping). Dependency-free vanilla ESM, no install."
