@@ -14,7 +14,7 @@
 # When schemas/ land and are confirmed public, add an explicit COPY line
 # here AND update scripts/ci/check-allowlist.sh.
 
-FROM nginx:alpine
+FROM nginx:1.31.11-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
 
 # Strip the stock site so only allowlisted files can ever be served.
 RUN rm -rf /usr/share/nginx/html/* /etc/nginx/conf.d/default.conf
