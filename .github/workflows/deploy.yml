@@ -23,9 +23,9 @@ env:
   # region for them to test the revision just deployed.
   GCP_REGION: europe-west4
   GCP_SERVICE: credential-badges
-  # One registry for every region (ops registry_region); it moves separately
-  # from GCP_REGION, so docker auth takes its host from here.
-  AR_IMAGE: us-central1-docker.pkg.dev/andamio-credentials/credential-badges/app
+  # The registry's region is set on its own, not derived from GCP_REGION, so
+  # docker auth takes its host from here.
+  AR_IMAGE: europe-west4-docker.pkg.dev/andamio-credentials/credential-badges/app
   WIF_PROVIDER: projects/780530615158/locations/global/workloadIdentityPools/credential-badges-pool/providers/github-actions
   CICD_SA: credential-badges-cicd-sa@andamio-credentials.iam.gserviceaccount.com
 
