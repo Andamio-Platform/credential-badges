@@ -33,6 +33,7 @@ import {
   BADGE_STATES,
   VERDICTS,
   VERDICT_COPY,
+// @ts-expect-error -- badges/_holder.js is browser JS with no declaration file. It stays in badges/ (served) and gets no .d.ts there, since badges/ is served wholesale.
 } from "../badges/_holder.js";
 
 const STEM = "ae192632aabe00ed2042eaef596bc15f3887fa32e75e8f9b8fa516df"
@@ -159,10 +160,10 @@ test("buildViewModel intersects with registry and folds in state", () => {
   });
   assert.equal(badges.length, 2, "unknown-to-registry stem omitted");
   assert.equal(badges[0].stem, OTHER, "arrived-from badge sorts first");
-  const flagship = badges.find((b) => b.stem === STEM)!;
+  const flagship = badges.find((b: any) => b.stem === STEM)!;
   assert.equal(flagship.state, BADGE_STATES.SIGNATURE_UNAVAILABLE,
     "a proof being PRESENT is never rendered as a proof being valid");
-  const other = badges.find((b) => b.stem === OTHER)!;
+  const other = badges.find((b: any) => b.stem === OTHER)!;
   assert.equal(other.state, BADGE_STATES.ANCHORED, "unsigned -> anchored");
 });
 
@@ -172,8 +173,8 @@ test("buildViewModel marks title-only from the design, never from matching title
     [OTHER]: { course_title: "Same", module_title: "Same", signed: false },
   };
   const badges = buildViewModel({ holderState: holderState([STEM, OTHER]), registry, suspendedFor: () => false, arrivedStem: null });
-  assert.equal(badges.find((b) => b.stem === STEM)!.titleOnly, true, "design title-only");
-  assert.equal(badges.find((b) => b.stem === OTHER)!.titleOnly, false, "no design: two titles kept");
+  assert.equal(badges.find((b: any) => b.stem === STEM)!.titleOnly, true, "design title-only");
+  assert.equal(badges.find((b: any) => b.stem === OTHER)!.titleOnly, false, "no design: two titles kept");
 });
 
 test("buildViewModel marks signed badges suspended / indeterminate correctly", () => {
@@ -188,13 +189,13 @@ test("buildViewModel marks signed badges suspended / indeterminate correctly", (
 });
 
 test("no state name asserts signature validity, and 'revoked' is not in the vocabulary", () => {
-  const all = [...Object.values(BADGE_STATES), ...Object.values(VERDICTS)];
+  const all = [...Object.values(BADGE_STATES), ...Object.values(VERDICTS)] as string[];
   for (const s of all) {
     assert.ok(!/valid/i.test(s), `state "${s}" claims validity`);
     assert.ok(!/revok/i.test(s), `state "${s}" claims revocation`);
   }
   // Every state has designed copy, and none of it says the signature checks out.
-  for (const s of Object.values(VERDICTS)) {
+  for (const s of Object.values(VERDICTS) as string[]) {
     const copy = (VERDICT_COPY as any)[s];
     assert.ok(copy?.headline && copy?.detail, `no designed copy for "${s}"`);
     const text = `${copy.headline} ${copy.detail}`;
@@ -417,8 +418,8 @@ test("buildViewModel folds in the course owner and omits it when unknown", () =>
     holderState: holderState([STEM, OTHER]), registry: REGISTRY,
     suspendedFor: () => false, arrivedStem: null, owners: courseOwners(COMPLETED),
   });
-  assert.equal(withOwners.find((b) => b.stem === STEM)!.courseOwner, "james");
-  assert.equal(withOwners.find((b) => b.stem === STEM)!.courseId, STEM.split(".")[0]);
+  assert.equal(withOwners.find((b: any) => b.stem === STEM)!.courseOwner, "james");
+  assert.equal(withOwners.find((b: any) => b.stem === STEM)!.courseId, STEM.split(".")[0]);
 
   const without = buildViewModel({
     holderState: holderState([STEM]), registry: REGISTRY,

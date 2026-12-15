@@ -64,7 +64,7 @@ function seededSigner(id: string, seedHex: string) {
     publicKeyMultibase: rawPublicKeyToMultibase(spkiPemToRawPublicKey(publicKeyPem)),
     signer: {
       id,
-      algorithm: "Ed25519",
+      algorithm: "Ed25519" as const,
       async sign({ data }: { data: Uint8Array }): Promise<Uint8Array> {
         return new Uint8Array(edSign(null, Buffer.from(data), privateKey));
       },

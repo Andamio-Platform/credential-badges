@@ -126,6 +126,8 @@ ci-local:
 	cd signing && npm ci --silent && npm run -s test:expansion-pin && npm run -s test:class-expansion && npm run -s test:status-list
 	cd issuer-service && npm ci --silent && npm test --silent
 	bash scripts/ci/generator-tests.sh
+	bash scripts/ci/service-tests.sh
+	bash scripts/ci/test-nginx-error-log.sh
 	cmp generator/fonts.css public/styles/badge_fonts.css
 	cd $(IMG) && npm ci --silent && npm test --silent && node --experimental-strip-types check-artifacts.ts
 	node --experimental-strip-types --test $(WC)/andamio-badge.test.ts

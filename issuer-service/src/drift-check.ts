@@ -57,6 +57,7 @@ import {
 import { decodeStatusList, statusBitAt } from "./status-list.ts";
 import { loadCommittedAndamioContext, makeDocumentLoader } from "./document-loader.ts";
 import { verifyWith } from "./issue.ts";
+import { emit, type LogFn } from "./log.ts";
 import {
   statusListUrl,
   verificationMethodId,
@@ -126,7 +127,7 @@ export interface DriftCheckDeps {
   bundledDidDocument?: any;
   bundledAndamioContext?: any;
   bundledStatusListCredential?: any;
-  log?: (msg: string) => void;
+  log?: LogFn;
 }
 
 // Fetch classification (tier-2 review F3):
@@ -142,7 +143,7 @@ async function fetchJsonWithRetry(
   url: string,
   fetchImpl: typeof fetch,
   delays: number[],
-  log: (msg: string) => void,
+  log: LogFn,
 ): Promise<any | null> {
   for (let i = 0; i <= delays.length; i++) {
     try {
@@ -159,10 +160,10 @@ async function fetchJsonWithRetry(
     } catch (e) {
       if (e instanceof DriftError) throw e;
       if (i === delays.length) {
-        log(`startup drift check: GET ${url} failed after ${i + 1} attempts: ${(e as Error).message}`);
+        log("ERROR", `startup drift check: GET ${url} failed after ${i + 1} attempts: ${(e as Error).message}`);
         return null;
       }
-      log(`startup drift check: GET ${url} attempt ${i + 1} failed (${(e as Error).message}); retrying in ${delays[i]}ms`);
+      log("WARNING", `startup drift check: GET ${url} attempt ${i + 1} failed (${(e as Error).message}); retrying in ${delays[i]}ms`);
       await new Promise((r) => setTimeout(r, delays[i]));
     }
   }
@@ -189,7 +190,7 @@ export async function runStartupDriftCheck(deps: DriftCheckDeps): Promise<{
   didDocument: any;
   didSource: "live" | "bundled";
 }> {
-  const log = deps.log ?? ((m) => console.error(m));
+  const log: LogFn = deps.log ?? emit;
   const fetchImpl = deps.fetchImpl ?? fetch;
   const delays = deps.retryDelaysMs ?? RETRY_DELAYS_MS;
   const { key } = deps;
@@ -212,6 +213,7 @@ export async function runStartupDriftCheck(deps: DriftCheckDeps): Promise<{
     assertKeyPinned(didDocument, vmId, ownMultibase, "bundled");
     didSource = "bundled";
     log(
+      "WARNING",
       `startup drift check WARNING: live ${DID_JSON_URL} unreachable — starting against the BUNDLED did.json (lockstep CI artifact). Investigate the static host.`,
     );
   }
@@ -230,6 +232,7 @@ export async function runStartupDriftCheck(deps: DriftCheckDeps): Promise<{
     }
   } else {
     log(
+      "WARNING",
       `startup drift check WARNING: live ${ANDAMIO_CONTEXT_URL} unreachable — canonicalizing against the bundled committed context (the bytes the static host deploys).`,
     );
   }
@@ -254,6 +257,7 @@ export async function runStartupDriftCheck(deps: DriftCheckDeps): Promise<{
   } else {
     statusReference = bundledStatus;
     log(
+      "WARNING",
       `startup drift check WARNING: live ${STATUS_LIST_URL} unreachable — checking active-key freshness against the BUNDLED committed status list (lockstep CI artifact). Investigate the static host.`,
     );
   }

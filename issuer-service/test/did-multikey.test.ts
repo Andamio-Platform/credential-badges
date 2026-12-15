@@ -12,7 +12,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { buildDidDocument } from "../../tools/gen-did-json.ts";
-import { makeSeededSigner } from "./seeded-signer.ts";
+import { makeSeededSigner, type SeededSigner } from "./seeded-signer.ts";
 import { makeDocumentLoader } from "../src/document-loader.ts";
 import { issueWith, verifyWith } from "../src/issue.ts";
 
@@ -29,7 +29,7 @@ const testSet = JSON.parse(readFileSync(TEST_SEEDS, "utf8"));
 
 // The multi-key document is built by the same buildDidDocument production uses.
 function testDocument() {
-  const signers = testSet.keys.map((k: any) => makeSeededSigner(testSet.controller, k.fragment, k.seedHex));
+  const signers: SeededSigner[] = testSet.keys.map((k: any) => makeSeededSigner(testSet.controller, k.fragment, k.seedHex));
   const doc = buildDidDocument(
     testSet.keys.map((k: any, i: number) => ({
       fragment: k.fragment,

@@ -250,6 +250,25 @@ the committed `encodedList` whenever the bitstring is unchanged (the step-4
 re-sign above). A new list, such as key-2026-12, takes whatever byte the running
 platform writes. The committed file is the artifact, so that is fine.
 
+### Withdrawn keys
+
+A registry entry can carry `revoked: "<ISO 8601 UTC dateTime>"`, the W3C
+`revoked` property (xsd:dateTime). Its tooling effects:
+
+- **Signing is refused.** `activeKeyFromEnv` and `makeKmsSigner` refuse a
+  withdrawn entry, so no tooling run or newly started issuer signs with it, even
+  before `did.json` is regenerated. An issuer already running reads the registry
+  and `did.json` at boot, so it stops signing with the key only once restarted.
+- **It leaves `did.json`.** `tools/gen-did-json.ts` omits the key from
+  `verificationMethod` and `assertionMethod`. `did.json` never carries `revoked`.
+- **Its status list stays registered and served.** Withdrawal does not change the
+  list's bits. Another published key re-signs that list with `sign-status-list.ts`,
+  so credentials that point at the withdrawn key keep reading as suspended.
+
+The validator refuses `revoked` on the last entry, the newest key. Publish the
+replacement key first. It does not know which key an issuer's environment names,
+so point the issuer at the replacement before withdrawing the old key.
+
 ## Repro commands
 
 ```

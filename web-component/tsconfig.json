@@ -1,0 +1,10 @@
+{
+  "//": "Type-checks the test (run on Node, so no DOM lib). The shipped andamio-badge.js is browser JS without checkJs: lint covers it, tsc does not.",
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "allowJs": true
+  },
+  "include": [
+    "*.ts"
+  ]
+}

@@ -30,7 +30,7 @@ jobs:
       TITLE: Weekly dependency report
       # The active packages; archive/ is not reported. Keep in step with the
       # npm entries in dependabot.yml.
-      DIRS: issuer-service imaging signing tools web-component scripts/verify-live
+      DIRS: . issuer-service imaging signing tools web-component scripts/verify-live
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

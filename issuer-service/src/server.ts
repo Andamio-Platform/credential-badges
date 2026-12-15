@@ -46,6 +46,7 @@ import { issueWith, verifyWith, makeCheckStatus } from "./issue.ts";
 import { SigningError, type RawSigner } from "./signer.ts";
 import { LayeredArtifactCache, artifactCacheKey } from "./cache.ts";
 import { statusListUrl, type KeyEntry } from "../../keys/registry.ts";
+import { emit, traceFromHeaders, type LogFn } from "./log.ts";
 
 const NETWORK_RE = /^[a-z]+$/;
 const POLICY_ID_RE = /^[0-9a-f]{56}$/;
@@ -73,7 +74,7 @@ export interface AppDeps {
   /** Test seams. */
   registryFile?: string;
   andamioContext?: any;
-  log?: (msg: string) => void;
+  log?: LogFn;
 }
 
 interface ErrorBody {
@@ -93,7 +94,7 @@ function sendCredential(res: http.ServerResponse, artifact: string): void {
 }
 
 export function createRequestHandler(deps: AppDeps) {
-  const log = deps.log ?? ((m: string) => console.error(m));
+  const log: LogFn = deps.log ?? emit;
   const locatorCache = new Map<string, { txHash: string; slot: number }>();
   // Singleflight per cache key (tier-2 review F4): K concurrent first
   // requests for the same coordinate collapse onto ONE gate + sign run —
@@ -115,6 +116,8 @@ export function createRequestHandler(deps: AppDeps) {
   ): Promise<void> {
     const url = new URL(req.url ?? "/", "http://localhost");
     const pathname = url.pathname;
+    // Lines written for this request join its platform request log by trace.
+    const trace = traceFromHeaders(req.headers);
 
     if (req.method !== "GET") {
       sendJson(res, 405, { error: "method-not-allowed", reason: "GET only" });
@@ -186,7 +189,7 @@ export function createRequestHandler(deps: AppDeps) {
       }
     } catch (e) {
       // A broken second-level store must not take the signing path down.
-      log(`artifact cache read failed for ${cacheKey}: ${(e as Error).message}`);
+      log("WARNING", `artifact cache read failed for ${cacheKey}: ${(e as Error).message}`, { trace });
     }
 
     const produceArtifact = async (): Promise<string> => {
@@ -246,7 +249,7 @@ export function createRequestHandler(deps: AppDeps) {
       try {
         await deps.cache.put(cacheKey, artifact);
       } catch (e) {
-        log(`artifact cache write failed for ${cacheKey}: ${(e as Error).message}`);
+        log("WARNING", `artifact cache write failed for ${cacheKey}: ${(e as Error).message}`, { trace });
       }
       return artifact;
     };
@@ -270,7 +273,7 @@ export function createRequestHandler(deps: AppDeps) {
         return;
       }
       if (e instanceof UpstreamError) {
-        log(`upstream error: ${e.message}`);
+        log("ERROR", `upstream error: ${e.message}`, { trace });
         sendJson(res, 503, {
           error: "upstream-unavailable",
           reason: "the on-chain index or badge host could not be read; no credential was signed",
@@ -278,14 +281,14 @@ export function createRequestHandler(deps: AppDeps) {
         return;
       }
       if (e instanceof SigningError) {
-        log(`signing error: ${e.message}`);
+        log("ERROR", `signing error: ${e.message}`, { trace });
         sendJson(res, 502, {
           error: "signing-unavailable",
           reason: "the signing backend failed; no partial artifact was produced",
         });
         return;
       }
-      log(`unexpected error serving ${pathname}: ${(e as Error).stack ?? e}`);
+      log("ERROR", `unexpected error serving ${pathname}: ${(e as Error).stack ?? e}`, { trace });
       sendJson(res, 500, {
         error: "internal",
         reason: "unexpected failure; no credential was served",
@@ -298,7 +301,9 @@ export function createServer(deps: AppDeps): http.Server {
   const handle = createRequestHandler(deps);
   return http.createServer((req, res) => {
     handle(req, res).catch((e) => {
-      console.error(`handler crashed: ${(e as Error).stack ?? e}`);
+      emit("ERROR", `handler crashed: ${(e as Error).stack ?? e}`, {
+        trace: traceFromHeaders(req.headers),
+      });
       if (!res.headersSent) {
         sendJson(res, 500, { error: "internal", reason: "handler crashed" });
       } else {

@@ -51,6 +51,7 @@ import { checkAnchor } from "./check-anchor.ts";
 import { makeCheckStatus } from "./check-status.ts";
 import {
   activeKeyFromEnv,
+  assertSignable,
   kmsGcloudArgs,
   verificationMethodId,
   type KeyEntry,
@@ -61,7 +62,6 @@ import {
   makeDocumentLoader,
   fetchLiveDidDocument,
   clearContextCache,
-  ISSUER_DID,
 } from "./document-loader.ts";
 import {
   rawPublicKeyToMultibase,
@@ -84,6 +84,7 @@ let signerInvocations = 0;
 let kmsCalls = 0;
 
 export function makeKmsSigner(key: KeyEntry): RawSigner {
+  assertSignable(key);
   const signArgs = kmsGcloudArgs(key.kmsKeyVersionName).sign;
   return {
     id: verificationMethodId(key),

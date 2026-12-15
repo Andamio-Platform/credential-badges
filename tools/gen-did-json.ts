@@ -1,7 +1,9 @@
 // Deterministic regenerator for `.well-known/did.json`.
 //
 // SOURCE OF TRUTH: keys/registry.json. Every key it lists is published, in
-// registry order. A retired key's public key is committed data here; only the
+// registry order, except a withdrawn key (`revoked` set): that one is left out
+// of did.json, and its status list stays registered.
+// A retired key's public key is committed data here; only the
 // ACTIVE key (KMS_KEY_VERSION_NAME) can be re-read from KMS, and only with
 // --from-kms, where the fetched key must equal the committed one.
 // The committed `.well-known/did.json` is this tool's OUTPUT — regenerate it
@@ -28,6 +30,7 @@ import { pathToFileURL } from "node:url";
 import {
   activeKeyFromEnv,
   ISSUER_DID,
+  isWithdrawn,
   kmsGcloudArgs,
   loadKeyRegistry,
   type KeyEntry,
@@ -126,12 +129,15 @@ export function multibaseToRawPublicKey(multibase: string): Uint8Array {
   return decoded.subarray(2);
 }
 
-/** A did.json document publishing every given key, in the order given. The
- *  verificationMethod and assertionMethod lists both follow that order. */
+/** A did.json document publishing every given key that is not withdrawn, in the
+ *  order given. The verificationMethod and assertionMethod lists both follow that
+ *  order. A withdrawn key (`revoked`) is dropped entirely: did.json never carries
+ *  a `revoked` property. */
 export function buildDidDocument(
-  keys: readonly Pick<KeyEntry, "fragment" | "publicKeyMultibase">[],
+  allKeys: readonly Pick<KeyEntry, "fragment" | "publicKeyMultibase" | "revoked">[],
   did: string = DID,
 ) {
+  const keys = allKeys.filter((k) => !isWithdrawn(k));
   const ids = keys.map((k) => `${did}#${k.fragment}`);
   return {
     "@context": [

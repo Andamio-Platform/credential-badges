@@ -5,16 +5,18 @@ Scripts here are **never served**. They are the deterministic *generators* and
 lists `tools` under `IGNORED_PREFIXES`, and the Dockerfile never copies it into
 the nginx image.
 
-**Dependency-free by design.** These are CODEOWNERS-gated, security-sensitive
-paths, so they carry no third-party runtime or dev packages — they run on
+**No runtime dependencies by design.** These are CODEOWNERS-gated,
+security-sensitive paths, so they import no third-party package — they run on
 Node's native TypeScript type-stripping (Node ≥ 22.18; default in Node 24).
-No `npm install`, no `node_modules`, no lockfile, no supply-chain surface.
+Running them needs no `npm install`. Only the type check and lint use the
+dev-only tooling in the root `package.json`.
 
 ## `gen-did-json.ts` — regenerate `.well-known/did.json`
 
 The DID document served at `did:web:credentials.andamio.io` is a **deterministic
 projection of `keys/registry.json`**: one `verificationMethod` and one
-`assertionMethod` entry per registry key, in registry order. This tool is
+`assertionMethod` entry per registry key, in registry order, except a withdrawn
+key (`revoked` set), which is left out of both. This tool is
 the source-of-truth generator; the committed `.well-known/did.json` is its
 output. **Never hand-edit the committed file — regenerate it here.**
 

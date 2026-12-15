@@ -114,7 +114,6 @@ async function signOne(
   loader: any,
   rawSigner: any,
   key: KeyEntry,
-  overrides?: Record<string, any>,
 ): Promise<SignResult> {
   // THE GATE: buildClassCredential refuses anything not in the registry, and
   // it runs before the signer is touched.

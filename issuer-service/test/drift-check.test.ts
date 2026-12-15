@@ -18,8 +18,8 @@ import { makeDocumentLoader } from "../src/document-loader.ts";
 import { makeEphemeralSigner } from "../src/signer.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-// The live did.json is the committed one: every registry key is published, so
-// the suite holds whichever key signed the committed status list.
+// The live did.json is the committed one. The suite pins key-2026-07, which
+// signed the committed status list; withdrawing that key means re-pinning here.
 const LIVE_DID = JSON.parse(readFileSync(path.join(HERE, "..", "..", ".well-known", "did.json"), "utf8"));
 const VM_ID = "did:web:credentials.andamio.io#key-2026-07";
 // The active key comes from the registry, the same entry the issuer boots with.
@@ -185,6 +185,29 @@ test("REFUSES on HTTP 404 for the live context (same 4xx-is-drift classification
     }),
     (e: any) => e instanceof DriftError && /HTTP 404/.test(e.message),
   );
+});
+
+test("log lines carry a severity: retries and the bundled fallback are WARNING, a final failure is ERROR", async () => {
+  const seen: Array<[string, string]> = [];
+  const failing = (async () => {
+    throw new Error("connect ECONNREFUSED");
+  }) as unknown as typeof fetch;
+  await runStartupDriftCheck({
+    key: KEY,
+    getOwnPublicKeyMultibase: async () => LIVE_MULTIBASE,
+    fetchImpl: failing,
+    retryDelaysMs: [0],
+    bundledDidDocument: LIVE_DID,
+    bundledAndamioContext: COMMITTED_CTX,
+    bundledStatusListCredential: COMMITTED_STATUS,
+    log: (sev, msg) => {
+      seen.push([sev, msg]);
+    },
+  });
+  const find = (re: RegExp) => seen.find(([, m]) => re.test(m));
+  assert.equal(find(/attempt 1 failed/)?.[0], "WARNING");
+  assert.equal(find(/failed after 2 attempts/)?.[0], "ERROR");
+  assert.equal(find(/BUNDLED did\.json/)?.[0], "WARNING");
 });
 
 test("4xx is not retried: exactly one attempt is made before refusing", async () => {

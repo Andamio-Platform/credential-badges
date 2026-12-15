@@ -78,7 +78,7 @@ jobs:
         run: docker build -f issuer-service/Dockerfile -t credential-badges-issuer:ci .
       - name: "Container smoke — ephemeral signer mode: boots without KMS, /healthz serves, malformed params 400 with no upstream call, non-/credentials routes 404"
         run: |
-          docker run -d --name cbi -p 8081:8080 -e SIGNER_MODE=ephemeral -e KMS_KEY_VERSION_NAME="$(jq -r '.keys[0].kmsKeyVersionName' keys/registry.json)" credential-badges-issuer:ci
+          docker run -d --name cbi -p 8081:8080 -e SIGNER_MODE=ephemeral -e KMS_KEY_VERSION_NAME="$(jq -r '.keys[-1].kmsKeyVersionName' keys/registry.json)" credential-badges-issuer:ci
           sleep 2
           code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8081/healthz)
           echo "/healthz -> $code (expected 200)"
@@ -300,3 +300,70 @@ jobs:
           docker rm -f cb
       - name: Test on-demand render fallback (#33) — static-first + @render proxy
         run: IMAGE=credential-badges:ci bash scripts/ci/test-nginx-fallback.sh
+      # A render-fallback failure must log one JSON error line with a severity
+      # and without nginx's client field; a 200 must log nothing (access log
+      # off). Then the awk program's sample-line test runs under the image's
+      # busybox awk.
+      - name: nginx error log is JSON
+        run: |
+          docker run -d --name cb-log -p 8082:8080 credential-badges:ci
+          sleep 2
+          curl -s -o /dev/null \
+            "http://localhost:8082/badges/deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef.0000000000000000000000000000000000000000000000000000000000000000.svg"
+          curl -s -o /dev/null http://localhost:8082/context/v0.jsonld
+          sleep 1
+          logs="$(docker logs cb-log 2>&1)"
+          docker rm -f cb-log >/dev/null
+          printf '%s\n' "$logs"
+          grep -q '"severity":"ERROR"' <<<"$logs" || { echo "no ERROR-severity JSON line from nginx"; exit 1; }
+          if grep -Eq 'client: |user agent:' <<<"$logs"; then echo "nginx client field or user agent reached the log"; exit 1; fi
+          if grep -q 'GET /context/v0\.jsonld' <<<"$logs"; then echo "access-log style line written for a 200"; exit 1; fi
+          while IFS= read -r line; do jq -e . <<<"$line" >/dev/null || { echo "not JSON: $line"; exit 1; }; done <<<"$logs"
+          echo "nginx error log: every line is one JSON object with a severity; no client address"
+          IMAGE=credential-badges:ci bash scripts/ci/test-nginx-error-log.sh
+
+  service-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      # Stdlib only, on the same Python minor as service/Dockerfile. These
+      # suites ran nowhere before
+      # (docs/solutions/workflow-issues/unwired-test-suites-silently-rot.md).
+      - name: Render-service tests
+        run: bash scripts/ci/service-tests.sh
+
+  typecheck:
+    name: Typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install the root tooling (typescript, eslint)
+        run: npm ci
+      - name: Install package dependencies, so the type check resolves their types (issuer-service, imaging, signing have lockfiles)
+        run: |
+          npm ci --prefix imaging
+          npm ci --prefix issuer-service
+          npm ci --prefix signing
+      - name: "Type check every TypeScript package (tsc --noEmit). archive/ is retired and excluded."
+        run: npm run typecheck
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install the root tooling (typescript, eslint)
+        run: npm ci
+      - name: "Lint every TypeScript and JavaScript package (ESLint, typescript-eslint). archive/ is retired and excluded."
+        run: npm run lint

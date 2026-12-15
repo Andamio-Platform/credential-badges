@@ -37,7 +37,6 @@ MCowBQYDK2VwAyEA/S3QDL5HoXqV4edAmIasbL99oPbJPWfwBZ0fHUyf8MA=
 const V2_RAW_HEX = "fd2dd00cbe47a17a95e1e7409886ac6cbf7da0f6c93d67f0059d1f1d4c9ff0c0";
 const V2_MULTIBASE = "z6MkwVZi8ffxScv21qvgyeQeXdJcvVQz2f8SBN5tnEn6SHiX";
 
-const DID = "did:web:credentials.andamio.io";
 const ACTIVE_KMS_NAME =
   "projects/andamio-credentials/locations/us-central1/keyRings/credential-badges-issuer/cryptoKeys/vc-sign-ed25519/cryptoKeyVersions/1";
 const V2_KMS_NAME =
@@ -221,4 +220,14 @@ test("base58Decode rejects characters outside the base58 alphabet", () => {
 
 test("rawPublicKeyToMultibase rejects a wrong-length key", () => {
   assert.throws(() => rawPublicKeyToMultibase(new Uint8Array(31)), /expected 32-byte/);
+});
+
+test("a withdrawn key is left out of verificationMethod and assertionMethod; did.json never carries `revoked`", () => {
+  const doc: any = buildDidDocument([
+    { fragment: "key-a", publicKeyMultibase: EXPECTED_MULTIBASE, revoked: "2026-12-14T09:30:00Z" },
+    { fragment: "key-b", publicKeyMultibase: V2_MULTIBASE },
+  ], "did:example:withdrawn");
+  assert.deepEqual(doc.verificationMethod.map((m: any) => m.id), ["did:example:withdrawn#key-b"]);
+  assert.deepEqual(doc.assertionMethod, ["did:example:withdrawn#key-b"]);
+  assert.doesNotMatch(serializeDidDocument(doc), /revoked|key-a|z6Mkhnh1/);
 });

@@ -19,7 +19,7 @@ env:
   GCP_REGION: europe-west4
   GCP_SERVICE: credential-badges-render
   PUBLIC_HOST: credentials.andamio.io
-  AR_IMAGE: us-central1-docker.pkg.dev/andamio-credentials/credential-badges/render
+  AR_IMAGE: europe-west4-docker.pkg.dev/andamio-credentials/credential-badges/render
   WIF_PROVIDER: projects/780530615158/locations/global/workloadIdentityPools/credential-badges-pool/providers/github-actions
   CICD_SA: credential-badges-cicd-sa@andamio-credentials.iam.gserviceaccount.com
 
