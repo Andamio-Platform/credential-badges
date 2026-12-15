@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests nginx/error-log-to-json.awk: sample nginx error lines in, the exact JSON
-# lines out (severity mapping, client-address and user-agent stripping, JSON
-# escaping). With IMAGE set, the awk the image ships runs (busybox awk, what
+# lines out (severity mapping, client-address and user-agent stripping, the
+# message length cap, JSON escaping). With IMAGE set, the awk the image ships runs (busybox awk, what
 # production uses); otherwise the host awk. AWK_PROGRAM overrides the program
 # under test (the red-before-green check uses a stub).
 set -euo pipefail
@@ -39,6 +39,9 @@ LOG
 printf '2026/12/14 10:00:05 [error] 9#9: cr\rand\001ctl\n' >>"$input"
 # A byte that is not UTF-8, then a quote, a backslash and the last control byte.
 printf '2026/12/14 10:00:06 [error] 9#9: a\377b"c\\d\037e\n' >>"$input"
+# A long message of quotes: cut to 512 bytes ("9#9: " and 507 quotes) before escaping.
+quotes() { printf "%${1}s" "" | tr ' ' '"'; }
+printf '2026/12/14 10:00:07 [error] 9#9: %s\n' "$(quotes 600)" >>"$input"
 
 cat >"$expected" <<'JSON'
 {"severity":"ERROR","message":"7#7: *1 connect() failed (111: Connection refused) while connecting to upstream, server: _, request: \"GET /badges/x.svg HTTP/1.1\", upstream: \"http://127.0.0.1:9/badges/x.svg\", host: \"localhost:8080\""}
@@ -55,6 +58,7 @@ cat >"$expected" <<'JSON'
 {"severity":"ERROR","message":"9#9: cr\rand\u0001ctl"}
 JSON
 printf '{"severity":"ERROR","message":"9#9: a\377b\\"c\\\\d\\u001fe"}\n' >>"$expected"
+printf '{"severity":"ERROR","message":"9#9: %s..."}\n' "$(quotes 507 | sed 's/"/\\"/g')" >>"$expected"
 
 actual="$(run_awk <"$input")"
 if ! diff <(printf '%s\n' "$actual") "$expected"; then

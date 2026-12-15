@@ -11,7 +11,7 @@ The platform request log is the record of requests. The services do not write a 
 
 | Service | Where the lines come from | Notes |
 |---|---|---|
-| Static host (nginx) | nginx's error log goes to a FIFO; `nginx/40-error-log-json.sh` starts a reader that runs `nginx/error-log-to-json.awk` | Error level `warn` and above. The severity follows nginx's level name. The access log is off. |
+| Static host (nginx) | nginx's error log goes to a FIFO; `nginx/40-error-log-json.sh` starts a reader that runs `nginx/error-log-to-json.awk` | Error level `warn` and above. The severity follows nginx's level name. A message is cut to 512 bytes and ends in `...`: nginx waits on the FIFO when the reader falls behind, so the reader's cost per line is bounded. The access log is off. |
 | Render service | `service/logjson.py`, configured by `service/gunicorn.conf.py` | Gunicorn's own lines, app warnings, and exceptions (the traceback goes in `exception`, so one failure is one line). The access log is off. |
 | Issuer service | `issuer-service/src/log.ts` (one helper for every line) | Request-scoped lines carry the trace. Startup drift-check results are logged here too. |
 

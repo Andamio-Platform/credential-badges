@@ -8,8 +8,14 @@
 # agent is client-controlled and may hold quotes, so no closing delimiter can be
 # trusted, and the fields after it go too. So the client address nginx writes
 # there, and the user agent, do not reach the log line.
+#
+# The message is then cut to MAX_MESSAGE bytes, before escaping. nginx blocks on
+# the FIFO once this reader falls behind, and a request line made of quotes costs
+# several milliseconds to escape at full length, so a client could otherwise slow
+# every route by sending such requests. A cut message ends in "...".
 
 BEGIN {
+    MAX_MESSAGE = 512
     SEV["debug"] = "DEBUG"; SEV["info"] = "INFO"; SEV["notice"] = "NOTICE"
     SEV["warn"] = "WARNING"; SEV["error"] = "ERROR"; SEV["crit"] = "CRITICAL"
     SEV["alert"] = "ALERT"; SEV["emerg"] = "EMERGENCY"
@@ -58,6 +64,7 @@ function json_escape(s,    out, part, chunk, c, i, n) {
     gsub(/, client: [^,]*/, "", rest)
     ua = index(rest, ", user agent: ")
     if (ua > 0) rest = substr(rest, 1, ua - 1)
+    if (length(rest) > MAX_MESSAGE) rest = substr(rest, 1, MAX_MESSAGE) "..."
     printf "{\"severity\":\"%s\",\"message\":\"%s\"}\n", sev, json_escape(rest)
     fflush()
 }
