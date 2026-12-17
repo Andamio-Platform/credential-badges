@@ -98,7 +98,7 @@ def latin_woff2_urls(css_url):
     return out
 
 
-def subset_woff2(raw_woff2, out_path):
+def subset_woff2(raw_woff2, out_path, unicodes=None):
     tmp_in = out_path + ".in.woff2"
     open(tmp_in, "wb").write(raw_woff2)
     opts = subset.Options()
@@ -108,7 +108,7 @@ def subset_woff2(raw_woff2, out_path):
     opts.notdef_outline = True
     font = TTFont(tmp_in)
     ss = subset.Subsetter(options=opts)
-    ss.populate(unicodes=UNICODES)
+    ss.populate(unicodes=unicodes or UNICODES)
     ss.subset(font)
     font.save(out_path)
     os.remove(tmp_in)
@@ -159,8 +159,87 @@ def build(target, accept_new_hashes=False):
     return total
 
 
+# Accented Latin letters (U+00C0..U+00FF without the two math signs), kept in
+# their own files: fonts.css and page_fonts.css are inlined in published
+# artifacts and must not change. gen.py and page.py add these only when a title
+# needs them.
+ACCENTS = [c for c in range(0xC0, 0x100) if c not in (0xD7, 0xF7)]
+ACCENT_RANGE = "U+C0-D6,U+D8-F6,U+F8-FF"
+ACCENT_TARGETS = {
+    "fonts_accents.css": (CSS_URL, "Archivo"),
+    "page_fonts_accents.css": (PAGE_CSS_URL, "Inter"),
+}
+
+# The rasterizer cannot read a variable font's weight or a font with no name
+# table (credential-badges#156), so it gets static, named faces of its own.
+RASTER_DIR = os.path.join(HERE, "..", "imaging", "fonts")
+RASTER_FACES = [("Archivo", 600), ("Archivo", 800), ("Spline Sans Mono", 400)]
+
+
+def _raw(css_url, family):
+    """One family's latin woff2. Where the target has a lock file, this is the
+    pinned file at its recorded URL, so the added faces match the committed ones
+    even after upstream moves on."""
+    for url, _css, lock in TARGETS.values():
+        path = os.path.join(HERE, lock)
+        if url != css_url or not os.path.exists(path):
+            continue
+        pin = json.load(open(path))["families"][family]
+        raw = fetch(pin["source"])
+        got = hashlib.sha256(raw).hexdigest()
+        if got != pin["sha256"]:
+            raise SystemExit(f"INTEGRITY MISMATCH for {family}: pinned {pin['sha256']}, fetched {got}")
+        return raw
+    return fetch(latin_woff2_urls(css_url)[family])
+
+
+def build_accents():
+    for css_name, (css_url, family) in ACCENT_TARGETS.items():
+        out = os.path.join(HERE, "_accents.sub.woff2")
+        subset_woff2(_raw(css_url, family), out, unicodes=ACCENTS)
+        b64 = base64.b64encode(open(out, "rb").read()).decode()
+        os.remove(out)
+        open(os.path.join(HERE, css_name), "w").write(
+            "@font-face{font-family:'%s';font-style:normal;font-weight:100 900;"
+            "src:url(data:font/woff2;base64,%s) format('woff2');font-display:block;"
+            "unicode-range:%s}" % (family, b64, ACCENT_RANGE))
+        print(f"wrote {css_name} ({len(b64) // 1024} KB)")
+
+
+def build_raster():
+    from fontTools.ttLib.tables._n_a_m_e import table__n_a_m_e
+    from fontTools.varLib import instancer
+    os.makedirs(RASTER_DIR, exist_ok=True)
+    for family, weight in RASTER_FACES:
+        tmp = os.path.join(HERE, "_raster.woff2")
+        open(tmp, "wb").write(_raw(CSS_URL, family))
+        font = TTFont(tmp)
+        os.remove(tmp)
+        font.flavor = None
+        axes = {a.axisTag: a.defaultValue for a in font["fvar"].axes}
+        axes["wght"] = weight
+        font = instancer.instantiateVariableFont(font, axes)
+        opts = subset.Options()
+        opts.notdef_outline = True
+        ss = subset.Subsetter(options=opts)
+        ss.populate(unicodes=UNICODES + ACCENTS)
+        ss.subset(font)
+        font["OS/2"].usWeightClass = weight
+        font["name"] = names = table__n_a_m_e()
+        names.names = []
+        full = f"{family} {weight}"
+        for nid, text in ((1, full), (2, "Regular"), (4, full), (6, full.replace(" ", "")),
+                          (16, family), (17, str(weight))):
+            names.setName(text, nid, 3, 1, 0x409)
+        out = os.path.join(RASTER_DIR, f"{family.replace(' ', '')}-{weight}.ttf")
+        font.save(out)
+        print(f"wrote imaging/fonts/{os.path.basename(out)} ({os.path.getsize(out) // 1024} KB)")
+
+
 def main():
     args = sys.argv[1:]
+    if args in (["accents"], ["raster"]):
+        return {"accents": build_accents, "raster": build_raster}[args[0]]()
     accept = "--accept-new-hashes" in args
     args = [a for a in args if not a.startswith("--")]
     target = args[0] if args else "page"

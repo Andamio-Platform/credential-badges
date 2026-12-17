@@ -10,10 +10,10 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { inflateSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
-import { loadFontBuffers, rasterize, inlineCssVars, PNG_SIZE, pngDims } from "./rasterize.ts";
+import { loadFontFiles, rasterize, inlineCssVars, PNG_SIZE, pngDims } from "./rasterize.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const BADGES = join(dirname(HERE), "badges");
@@ -26,10 +26,23 @@ function aRealBadge(): string {
   return readFileSync(join(BADGES, name!), "utf8");
 }
 
-test("loadFontBuffers decodes both embedded woff2 families", () => {
-  const buffers = loadFontBuffers();
-  assert.equal(buffers.length, 2, "expected Archivo + Spline Sans Mono");
-  for (const b of buffers) assert.ok(b.length > 1000, "font buffer looks empty");
+test("loadFontFiles finds one static face per family and weight in use", () => {
+  assert.deepEqual(
+    loadFontFiles().map((f) => basename(f)),
+    ["Archivo-600.ttf", "Archivo-800.ttf", "SplineSansMono-400.ttf"],
+  );
+});
+
+test("weights and families draw differently (credential-badges#156)", () => {
+  const line = (family: string, weight: number) =>
+    rasterize(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">` +
+        `<text x="10" y="200" font-family="${family}" font-weight="${weight}" font-size="40">Façade 0123</text></svg>`,
+      loadFontFiles(),
+    );
+  const regular = line("Archivo", 600);
+  assert.ok(!regular.equals(line("Archivo", 800)), "weight 600 and 800 must differ");
+  assert.ok(!regular.equals(line("Spline Sans Mono", 400)), "the mono face must differ");
 });
 
 test("inlineCssVars replaces var(--x, fallback) with the fallback", () => {
@@ -50,7 +63,7 @@ test("inlineCssVars throws (not silent-black) on unresolvable var() forms", () =
 });
 
 test("happy path: a badge rasterizes to a 1024x1024 PNG", () => {
-  const png = rasterize(aRealBadge(), loadFontBuffers());
+  const png = rasterize(aRealBadge(), loadFontFiles());
   const { w, h } = pngDims(png);
   assert.equal(w, PNG_SIZE);
   assert.equal(h, PNG_SIZE);
@@ -62,7 +75,7 @@ test("regression: colors render — inlined output is far larger than the black-
   // correct render of the gradients + rings + text is an order of magnitude
   // larger. This is the automated tripwire for the CSS-custom-property bug the
   // spot-check caught; the PR carries the visual confirmation of font fidelity.
-  const png = rasterize(aRealBadge(), loadFontBuffers());
+  const png = rasterize(aRealBadge(), loadFontFiles());
   assert.ok(
     png.length > 100_000,
     `PNG is only ${png.length} bytes — colors/text likely did not render`,
@@ -71,12 +84,12 @@ test("regression: colors render — inlined output is far larger than the black-
 
 test("determinism: two renders of the same badge are byte-identical (this runner)", () => {
   const svg = aRealBadge();
-  const fonts = loadFontBuffers();
+  const fonts = loadFontFiles();
   assert.ok(rasterize(svg, fonts).equals(rasterize(svg, fonts)));
 });
 
 test("error path: malformed SVG throws, not a silent empty PNG", () => {
-  assert.throws(() => rasterize("<not-an-svg>", loadFontBuffers()));
+  assert.throws(() => rasterize("<not-an-svg>", loadFontFiles()));
 });
 
 // ---------------------------------------------------------------------------
@@ -211,7 +224,7 @@ test("plate art: the rasterizer draws the art in the plate and leaves the rings 
   const { art, noArt } = builtSvgs();
   assert.match(art, /<image href="data:image\/jpeg;base64,/, "build.py emitted no plate image");
   assert.doesNotMatch(noArt, /<image /, "no-art build unexpectedly carries an image");
-  const fonts = loadFontBuffers();
+  const fonts = loadFontFiles();
   const withArt = decodePng(rasterize(art, fonts));
   const without = decodePng(rasterize(noArt, fonts));
   const plate = meanDiff(withArt, without, inPlatePatch);
@@ -236,7 +249,7 @@ test("plate art: resvg 2.6.2 silently drops a WebP data URI (why art is JPEG-onl
   const { art } = builtSvgs();
   const scrimOnly = art.replace(/<image [^>]*\/>/, "");
   assert.notEqual(scrimOnly, art, "could not strip the plate <image>");
-  const fonts = loadFontBuffers();
+  const fonts = loadFontFiles();
   const without = decodePng(rasterize(scrimOnly, fonts));
   const asWebp = decodePng(rasterize(withImage(art, `data:image/webp;base64,${RED_WEBP_B64}`), fonts));
   const asJpeg = decodePng(rasterize(withImage(art, `data:image/jpeg;base64,${RED_JPEG_B64}`), fonts));

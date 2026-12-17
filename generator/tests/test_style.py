@@ -10,9 +10,11 @@ Stdlib only, runnable directly:  python3 generator/tests/test_style.py
 import json
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GEN = os.path.dirname(HERE)
@@ -164,6 +166,87 @@ def test_every_path_renders_the_same_style():
     card = og._card_svg(rec)
     assert style.committed().logo_for(CID)["markup"] in card
     print("  ✅ build, render service and OG card draw the same styled badge")
+
+
+def _png(chunks=(), w=20, h=10, tail=b""):
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+    rows = b"".join(b"\0" + b"\xff\0\0\xff" * w for _ in range(h))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+            + b"".join(chunk(k, b) for k, b in chunks)
+            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"") + tail)
+
+
+def test_emblem_validator():
+    assert style.check_emblem(_png()) == (20, 10)
+    for data, why in ((_png([(b"tEXt", b"Author\0x")]), "metadata"), (_png(tail=b"x"), "trailing bytes"),
+                      (b"GIF89a", "a GIF"), (_png()[:-6], "a truncated file"),
+                      (_png().replace(b"IDAT", b"IDAX"), "a damaged chunk")):
+        try:
+            style.check_emblem(data)
+        except style.StyleError:
+            continue
+        raise AssertionError(f"emblem validator accepted {why}")
+    print("  ✅ emblem: a plain PNG passes; metadata, trailing bytes and damage do not")
+
+
+def _emblem_styles(approval="on file", **spec):
+    src = json.load(open(os.path.join(style.STYLE_DIR, f"{CID}.json")))
+    rec = {"name": "T", "base": src["base"], "interior": src["interior"], "emblem": spec or {"height": 200}}
+    if approval:
+        rec["approval"] = approval
+    with tempfile.TemporaryDirectory() as d:
+        json.dump(rec, open(os.path.join(d, f"{OTHER}.json"), "w"))
+        open(os.path.join(d, f"{OTHER}.{SLT}.emblem.png"), "wb").write(_png())
+        return style.load(d)
+
+
+def test_emblem_needs_approval_and_a_sane_height():
+    for kw in (dict(approval=None), dict(height=20), dict(height=200, width=3)):
+        try:
+            _emblem_styles(**kw)
+        except style.StyleError:
+            continue
+        raise AssertionError(f"style loader accepted {kw}")
+    print("  ✅ emblem: needs a written approval and a height in range")
+
+
+def test_cycle_badge_with_an_emblem():
+    s = _emblem_styles()
+    assert "emblem" not in s.render_kwargs(OTHER, "0" * 64), "another badge must not borrow the picture"
+    kw = dict(_kw(OTHER), course_title="Café Lab", module_title="Cycle 1 - History of Café Crème", design="cycle")
+    svg = gen.render_svg(**kw, **s.render_kwargs(OTHER, SLT))
+    for want in (">CYCLE 1<", ">History of Café Crème<", "data:image/png;base64,", gen.ACCENT_FACE):
+        assert want in svg, want[:40]
+    for gone in (">MODULE<", ">COURSE<", 'x1="362"'):
+        assert gone not in svg, f"{gone} drawn on a cycle badge with an emblem"
+    assert '"name": ' + json.dumps("Cycle 1 - History of Café Crème") in svg, "the credential keeps the full name"
+    out = _decode(svg)
+    assert out.returncode == 0, out.stdout + out.stderr
+    print("  ✅ cycle badge: label, accents and picture drawn; the rings still decode")
+
+
+def test_cycle_title_must_name_its_cycle():
+    for bad in ("History of Café Crème", "Cycle - x", "Cycle 1"):
+        try:
+            gen.split_cycle(bad)
+        except ValueError:
+            continue
+        raise AssertionError(f"accepted {bad!r}")
+    print("  ✅ a cycle badge refuses a title with no cycle number")
+
+
+def test_a_withheld_course_releases_one_badge_at_a_time():
+    import build
+    cid, saved = next(iter(build.SKIP_COURSES)), build.RELEASED_BADGES
+    try:
+        build.RELEASED_BADGES = frozenset({f"{cid}.{SLT}"})
+        assert not build.withheld(cid, SLT)
+        assert build.withheld(cid, "0" * 64), "the course's other badges must stay withheld"
+        assert not build.withheld(OTHER, SLT)
+    finally:
+        build.RELEASED_BADGES = saved
+    print("  ✅ releasing one badge leaves the rest of its course withheld")
 
 
 if __name__ == "__main__":

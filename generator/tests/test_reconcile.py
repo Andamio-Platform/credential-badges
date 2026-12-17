@@ -217,7 +217,7 @@ def test_expected_stems_matches_build_filter():
     build.py renders."""
     data = json.load(open(os.path.join(GEN, "credentials.json")))
     want = {f"{r['course_id']}.{r['slt_hash']}"
-            for r in data if r["course_id"] not in build.SKIP_COURSES}
+            for r in data if not build.withheld(r["course_id"], r["slt_hash"])}
     assert reconcile.expected_stems() == want
     print(f"  ✅ expected_stems() == {len(want)} non-skipped records (build.py filter)")
 

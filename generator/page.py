@@ -32,9 +32,9 @@ from urllib.parse import quote
 import canon
 import colors
 import style
-from gen import esc, HOST, ISSUER, DESIGN_TITLE_ONLY
+from gen import ACCENTS, esc, HOST, ISSUER, DESIGN_TITLE_ONLY
 from render import sanitize_title
-from build import SKIP_COURSES
+from build import withheld
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, "credentials.json")
@@ -50,6 +50,9 @@ OG_W, OG_H = 1200, 630
 _PAGE_FONTCSS = os.path.join(HERE, "page_fonts.css")
 PAGE_FONT_FACE = (open(_PAGE_FONTCSS, encoding="utf-8").read()
                   if os.path.exists(_PAGE_FONTCSS) else "")
+# Accented Latin letters for the page face (Inter), added only to a page whose
+# titles need them, so every other page stays byte-identical.
+PAGE_ACCENT_FACE = open(os.path.join(HERE, "page_fonts_accents.css"), encoding="utf-8").read()
 
 # The Andamio brand mark, base64-inlined as a data: URI.
 #
@@ -119,7 +122,7 @@ def _course_line(rec):
     title-only badge, whose one title is already the credential title."""
     if rec.get("design") == DESIGN_TITLE_ONLY:
         return ""
-    return sanitize_title(rec["course_title"]) or ISSUER
+    return sanitize_title(rec["course_title"], keep=ACCENTS) or ISSUER
 
 
 def _ctx(rec):
@@ -130,8 +133,8 @@ def _ctx(rec):
     stem = f"{course_id}.{slt_hash}"
     return {
         "course_id": course_id, "slt_hash": slt_hash, "stem": stem,
-        "course_title": sanitize_title(rec["course_title"]) or ISSUER,
-        "module_title": sanitize_title(rec["module_title"]) or "Credential",
+        "course_title": sanitize_title(rec["course_title"], keep=ACCENTS) or ISSUER,
+        "module_title": sanitize_title(rec["module_title"], keep=ACCENTS) or "Credential",
         "course_line": _course_line(rec),
         "pal": style.committed().base_palette(course_id),
         "page_url": f"{HOST}/badges/{stem}",
@@ -316,6 +319,7 @@ def _page_html(rec):
     frame_cap = f'<div class="frame-cap">{esc(course_title)}</div>' if course_title else ""
     course_p = f'<p class="course">{esc(course_title)}</p>' if course_title else ""
     desc = _description(course_title, module_title, baked)
+    accent_face = PAGE_ACCENT_FACE if ACCENTS & set(course_title + module_title) else ""
 
     # The per-course palette no longer feeds this page's chrome (#101): the
     # page ground is canon paper for every credential. It
@@ -348,7 +352,7 @@ def _page_html(rec):
 <meta name="twitter:description" content="{esc(desc)}">
 <meta name="twitter:image" content="{card_url}">
 <style>
-{PAGE_FONT_FACE}
+{PAGE_FONT_FACE}{accent_face}
 :root{{{canon.root_block()}}}
 *{{box-sizing:border-box;}}
 html,body{{margin:0;}}
@@ -524,7 +528,7 @@ a:hover{{text-decoration:underline;}}
 def main():
     out = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_OUT
     os.makedirs(out, exist_ok=True)
-    data = [r for r in json.load(open(DATA)) if r["course_id"] not in SKIP_COURSES]
+    data = [r for r in json.load(open(DATA)) if not withheld(r["course_id"], r["slt_hash"])]
     for rec in data:
         stem = f"{rec['course_id']}.{rec['slt_hash']}"
         # encoding pinned: the templates carry non-ASCII (em dash, arrow), so a

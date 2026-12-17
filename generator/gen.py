@@ -14,7 +14,7 @@ RINGS (curves only): outer = SLT_HASH, inner = EVIDENCE_HASH (256b/32B). CENTER:
 titles hero; hashes small full single strings; "ANDAMIO" base mark. OB3 metadata
 baked in. Transparent disc.
 """
-import math, json, os
+import math, json, os, re
 
 # Fonts: fonts.css (base64 @font-face, built by embed_fonts.py) is inlined so every
 # SVG is self-contained (renders identically with no network). There is
@@ -27,6 +27,13 @@ if not os.path.exists(_FONTCSS):
         f"`git checkout -- generator/fonts.css`); badges inline it and there is no "
         f"external font fallback.")
 FONT_FACE = open(_FONTCSS).read()
+
+# Accented Latin letters (Archivo only), a separate subset so FONT_FACE, which is
+# inlined in every signed badge, never changes. A badge inlines it only when a
+# title it draws needs it, so every other badge stays byte-identical.
+ACCENT_FACE = open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                "fonts_accents.css")).read()
+ACCENTS = frozenset(chr(c) for c in range(0xC0, 0x100) if c not in (0xD7, 0xF7))
 
 # The CANON page faces (Inter + JetBrains Mono), a SEPARATE artifact from
 # fonts.css above. Keep them apart: FONT_FACE is inlined into every badge SVG —
@@ -173,9 +180,22 @@ def _plate_art(image, c):
 #                      CREDENTIAL instead of MODULE (Issuer credentials)
 #   title-only         one unlabelled title for a credential that stands alone;
 #                      the record repeats it as course_title and module_title
+#   cycle              a course whose modules are called Cycles: the course title
+#                      is unlabelled, and "Cycle 1 - Title" draws as the label
+#                      CYCLE 1 over the title. The record keeps the full name.
 DESIGN_COURSE_CREDENTIAL = "course-credential"
 DESIGN_TITLE_ONLY = "title-only"
-DESIGNS = (DESIGN_COURSE_CREDENTIAL, DESIGN_TITLE_ONLY)
+DESIGN_CYCLE = "cycle"
+DESIGNS = (DESIGN_COURSE_CREDENTIAL, DESIGN_TITLE_ONLY, DESIGN_CYCLE)
+_CYCLE_RE = re.compile(r"^(Cycle \d+)\s*[-:·]\s*(\S.*)$")
+
+
+def split_cycle(title):
+    """"Cycle 1 - Title" -> ("CYCLE 1", "Title"). Raises ValueError otherwise."""
+    m = _CYCLE_RE.match(title)
+    if not m:
+        raise ValueError(f"a cycle badge needs a title like 'Cycle 1 - Title', got {title!r}")
+    return m.group(1).upper(), m.group(2).strip()
 
 
 def check_design(design):
@@ -185,7 +205,7 @@ def check_design(design):
     return design
 
 
-def render_svg(*, course_title, module_title, course_id, slt_hash, network, pal=PAL_ANDAMIO, image=None, logo=None, design=None):
+def render_svg(*, course_title, module_title, course_id, slt_hash, network, pal=PAL_ANDAMIO, image=None, logo=None, design=None, emblem=None):
     """Render a badge SVG from explicit inputs — no module globals are read or
     mutated, so concurrent calls with different inputs are safe (per-request use).
     `build_svg(pal)` is the legacy globals-driven wrapper around this.
@@ -200,7 +220,12 @@ def render_svg(*, course_title, module_title, course_id, slt_hash, network, pal=
     keeps the original layout byte for byte.
 
     `design` is one of DESIGNS, or None for the original COURSE / MODULE face
-    (byte for byte). See DESIGNS above."""
+    (byte for byte). See DESIGNS above.
+
+    `emblem` is an optional picture from style.py drawn between the titles and
+    the hashes, in place of the divider: a dict with a data:image/png `uri` and
+    its `height` and `width` on the canvas. Nothing overlaps it. None keeps the
+    original layout byte for byte."""
     check_design(design)
     title_only = design == DESIGN_TITLE_ONLY
     COURSE_TITLE=course_title; MODULE_TITLE=module_title
@@ -229,7 +254,7 @@ def render_svg(*, course_title, module_title, course_id, slt_hash, network, pal=
     p.append('<openbadges:credential verify=""><![CDATA[\n'+cred+'\n]]></openbadges:credential>')
     p.append('<defs>'
         '<style>'
-        +FONT_FACE+
+        +FONT_FACE+(ACCENT_FACE if ACCENTS & set(COURSE_TITLE+MODULE_TITLE) else "")+
         '.sans{font-family:"Archivo",sans-serif;}.mono{font-family:"Spline Sans Mono",monospace;}'
         '</style>'
         f'<radialGradient id="field" cx="50%" cy="44%" r="62%"><stop offset="0%" stop-color="{c("raised")}"/><stop offset="70%" stop-color="{c("ink")}"/><stop offset="100%" stop-color="{c("deep")}"/></radialGradient>'
@@ -267,8 +292,10 @@ def render_svg(*, course_title, module_title, course_id, slt_hash, network, pal=
     def text(s,size,fill,cls,w=None,ls=None):
         return lambda y,s=s,size=size,fill=fill,cls=cls,w=w,ls=ls: p.append(T(y,s,size,fill,cls,w,ls))
 
+    cycle = design == DESIGN_CYCLE
+    cycle_label, drawn_title = split_cycle(MODULE_TITLE) if cycle else (None, MODULE_TITLE)
     clines,csz = lay_title(COURSE_TITLE,34,500,0.54,24)
-    mlines,msz = lay_title(MODULE_TITLE,60,520,0.58,40)
+    mlines,msz = lay_title(drawn_title,60,520,0.58,40)
     EG=18  # gap from an eyebrow label's baseline to the title's cap-top (scales with title size)
 
     if logo:
@@ -282,11 +309,12 @@ def render_svg(*, course_title, module_title, course_id, slt_hash, network, pal=
         emit(_logo, int(LH+logo["gap"]+8))
     center=0
     if not title_only:
-        emit(text("COURSE",11,c("imuted"),"mono",None,4), int(EG+csz*0.72))
+        if cycle: cur[0]+=int(csz*0.72)
+        else: emit(text("COURSE",11,c("imuted"),"mono",None,4), int(EG+csz*0.72))
         for ln in clines: emit(text(esc(ln),csz,c("ctitle"),"sans",600,None), int(csz*1.12))
         cur[0]+=22
-        label = "CREDENTIAL" if design == DESIGN_COURSE_CREDENTIAL else "MODULE"
-        emit(text(label,11,c("imuted"),"mono",None,4), int(EG+msz*0.72))
+        label = cycle_label or ("CREDENTIAL" if design == DESIGN_COURSE_CREDENTIAL else "MODULE")
+        emit(text(label,15 if cycle else 11,c("imuted"),"mono",None,4), int(EG+msz*0.72))
     else:
         # One unlabelled title, centered between the logo and the divider: equal
         # space above (logo bottom to cap top) and below (last baseline to the
@@ -298,20 +326,27 @@ def render_svg(*, course_title, module_title, course_id, slt_hash, network, pal=
         center = max(0, (below-above)//2)
         cur[0]+=int(msz*0.72)+center
     for ln in mlines: emit(text(esc(ln),msz,c("mtitle"),"sans",800,None), int(msz*1.06))
-    cur[0]+=40-center
-    div_rel=cur[0]; cur[0]+=54                                    # hashes pushed further down
+    if emblem:
+        cur[0]+=28-int(msz*1.06)          # 28px below the last title baseline
+        emit(lambda y: p.append(f'<image href="{emblem["uri"]}" x="{CX-emblem["width"]/2:.1f}" y="{y:.1f}" '
+                                f'width="{emblem["width"]:.1f}" height="{emblem["height"]:.1f}"/>'),
+             emblem["height"]+48)
+    else:
+        cur[0]+=40-center
+    div_rel=cur[0]; cur[0]+=0 if emblem else 54                                    # hashes pushed further down
     emit(text("COURSE_ID",11,c("ctitle"),"mono",None,3), 24)      # dark outer-ring (course) hue
     emit(text(COURSE_ID,15,c("itext"),"mono",None,0), 42)         # slightly larger
     emit(text("SLT_HASH",11,c("mtitle"),"mono",None,3), 24)       # dark inner-ring (module) hue
     emit(text(SLT_HASH,13,c("itext"),"mono",None,0), 0)           # slightly smaller
 
     start = 532 - cur[0]/2.0     # block shifted down (module title nearer circle center)
-    if logo:
+    if logo or emblem:
         # Equal gaps: (logo top - plate top) == (ANDAMIO baseline - last hash baseline).
         start = ((CY-412) + 884 - cur[0]) / 2.0
     for rel,fn in items: fn(start+rel)
     dy=start+div_rel
-    p.append(f'<line x1="{CX-150}" y1="{dy:.1f}" x2="{CX+150}" y2="{dy:.1f}" stroke="{c("iline")}" stroke-width="1.25"/>')
+    if not emblem:
+        p.append(f'<line x1="{CX-150}" y1="{dy:.1f}" x2="{CX+150}" y2="{dy:.1f}" stroke="{c("iline")}" stroke-width="1.25"/>')
     p.append(T(884,"ANDAMIO",9,c("imuted"),"sans",600,6))         # tiny, at the bottom
     p.append('</svg>')
     return ''.join(p)

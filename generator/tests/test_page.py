@@ -736,7 +736,7 @@ def test_main_output_byte_identical_to_committed_pages():
     baking), so byte-identity must hold — this exercises the main() write path
     and catches page.py <-> committed drift."""
     records = [r for r in json.load(open(os.path.join(GEN, "credentials.json")))
-               if r["course_id"] not in build.SKIP_COURSES]
+               if not build.withheld(r["course_id"], r["slt_hash"])]
     with tempfile.TemporaryDirectory() as out:
         r = subprocess.run([sys.executable, os.path.join(GEN, "page.py"), out],
                            capture_output=True, text=True)
@@ -764,9 +764,11 @@ def test_main_output_byte_identical_to_committed_pages():
 def test_out_of_subset_title_sanitized():
     rec = dict(REC, course_title="Café résumé — Ñoño", module_title="Prüfung ×2")
     html = page._page_html(rec)
-    for ch in "éüñ×":
-        assert ch not in html, f"un-sanitized glyph {ch!r} leaked into the page"
-    print("  ✅ out-of-subset title glyphs sanitized")
+    assert "×" not in html, "un-sanitized glyph leaked into the page"
+    assert "Café résumé" in html and "Prüfung" in html
+    assert page.PAGE_ACCENT_FACE in html, "an accented title needs the accent face"
+    assert page.PAGE_ACCENT_FACE not in page._page_html(REC), "a plain title must not carry it"
+    print("  ✅ accents stay and bring their face; other out-of-subset glyphs are sanitized")
 
 
 OVERCLAIMS = ("any OB3 verifier", "any OB 3.0", "any verifier",

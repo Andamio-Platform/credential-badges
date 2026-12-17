@@ -40,6 +40,17 @@ DEFAULT_OUT = os.path.join(HERE, "..", "badges")
 # set once its custom palette lands.
 SKIP_COURSES = {"5977af642f25cf2872f3938030df03495031783edbaeec62d79ea6dc"}
 
+# Badges of a withheld course that are released one at a time, as badge ids
+# (<course_id>.<slt_hash>). The course's other badges stay withheld on every path.
+RELEASED_BADGES = frozenset()
+
+
+def withheld(course_id, slt_hash):
+    """Whether this badge is held back from publication. The one test every
+    badge path uses (build, page, og, holder, reconcile and the render service)."""
+    return (course_id in SKIP_COURSES
+            and f"{course_id}.{slt_hash}" not in RELEASED_BADGES)
+
 
 # Per-course palette selection now lives in colors.py so the on-demand render
 # service (render.py) shares the exact same mapping. Re-exported here for
@@ -59,7 +70,7 @@ def render(rec, badge_art=art.NO_ART, badge_style=None):
         network="mainnet",
         image=badge_art.image_for(rec["course_id"], rec["slt_hash"]),
         design=rec.get("design"),
-        **(badge_style or style.committed()).render_kwargs(rec["course_id"]),
+        **(badge_style or style.committed()).render_kwargs(rec["course_id"], rec["slt_hash"]),
     )
 
 
@@ -80,12 +91,14 @@ def main():
         badge_style = style.committed()                # whole dir, before any write
     except style.StyleError as e:
         sys.exit(f"❌ {e}")
-    data = [r for r in json.load(open(DATA)) if r["course_id"] not in SKIP_COURSES]
+    data = [r for r in json.load(open(DATA)) if not withheld(r["course_id"], r["slt_hash"])]
     for r in data:                                     # every record, before any write
         try:
             gen.check_design(r.get("design"))
             if r.get("design") == gen.DESIGN_TITLE_ONLY and r["course_title"] != r["module_title"]:
                 raise ValueError("a title-only row repeats one title as course_title and module_title")
+            if r.get("design") == gen.DESIGN_CYCLE:
+                gen.split_cycle(r["module_title"])
         except ValueError as e:
             sys.exit(f"❌ {r['course_id']}.{r['slt_hash']}: {e}")
     if args.only:

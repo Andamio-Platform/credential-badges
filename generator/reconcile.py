@@ -40,7 +40,7 @@ DEFAULT_BADGES = os.path.join(HERE, "..", "badges")
 
 # Import the single source of truth for withheld courses (also imported by
 # service/app.py) so the reconciler and the renderer agree on what exists.
-from build import SKIP_COURSES  # noqa: E402
+from build import withheld  # noqa: E402
 
 # Known generated artifact suffixes under badges/. split_stem() must try a
 # longer suffix before a shorter one it ends with (".og.png" before ".png";
@@ -68,7 +68,7 @@ def expected_stems(data_path=DATA):
     build.py's render filter)."""
     data = json.load(open(data_path))
     return {f"{r['course_id']}.{r['slt_hash']}"
-            for r in data if r["course_id"] not in SKIP_COURSES}
+            for r in data if not withheld(r["course_id"], r["slt_hash"])}
 
 
 def is_protected(name):
