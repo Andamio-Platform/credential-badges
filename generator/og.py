@@ -32,7 +32,7 @@ import colors
 import art
 import style
 from render import sanitize_title
-from build import SKIP_COURSES, withheld
+from build import SKIP_COURSES
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, "credentials.json")
@@ -47,8 +47,8 @@ COL_W = W - COL_X - PAD             # right column width
 
 
 def _card_svg(rec, badge_art=art.NO_ART, badge_style=None):
-    course_title = sanitize_title(rec["course_title"], keep=gen.ACCENTS) or "Andamio"
-    module_title = sanitize_title(rec["module_title"], keep=gen.ACCENTS) or "Credential"
+    course_title = sanitize_title(rec["course_title"]) or "Andamio"
+    module_title = sanitize_title(rec["module_title"]) or "Credential"
     course_id, slt_hash = rec["course_id"], rec["slt_hash"]
 
     styles = badge_style or style.committed()
@@ -58,7 +58,7 @@ def _card_svg(rec, badge_art=art.NO_ART, badge_style=None):
         course_id=course_id, slt_hash=slt_hash, network="mainnet",
         image=badge_art.image_for(course_id, slt_hash),
         design=rec.get("design"),
-        **styles.render_kwargs(course_id, slt_hash))
+        **styles.render_kwargs(course_id))
 
     deep, ink, raised = pal["deep"], pal["ink"], pal["raised"]
     prim, bone, slate, hair = pal["prim"], pal["bone"], pal["slate"], pal["hair"]
@@ -143,7 +143,7 @@ def main():
     except art.ArtError as e:
         sys.exit(f"❌ {e}")
     os.makedirs(out, exist_ok=True)
-    data = [r for r in json.load(open(DATA)) if not withheld(r["course_id"], r["slt_hash"])]
+    data = [r for r in json.load(open(DATA)) if r["course_id"] not in SKIP_COURSES]
     for rec in data:
         svg = _card_svg(rec, badge_art)
         open(os.path.join(out, f"{rec['course_id']}.{rec['slt_hash']}.og.svg"),

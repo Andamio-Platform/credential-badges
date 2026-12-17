@@ -37,11 +37,11 @@ test("weights and families draw differently (credential-badges#156)", () => {
   const line = (family: string, weight: number) =>
     rasterize(
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">` +
-        `<text x="10" y="200" font-family="${family}" font-weight="${weight}" font-size="40">Façade 0123</text></svg>`,
+        `<text x="10" y="200" font-family="${family}" font-weight="${weight}" font-size="40">Badge 0123</text></svg>`,
       loadFontFiles(),
     );
-  const regular = line("Archivo", 600);
-  assert.ok(!regular.equals(line("Archivo", 800)), "weight 600 and 800 must differ");
+  const regular = line("Archivo", 400);
+  assert.ok(!regular.equals(line("Archivo", 800)), "weight 400 and 800 must differ");
   assert.ok(!regular.equals(line("Spline Sans Mono", 400)), "the mono face must differ");
 });
 

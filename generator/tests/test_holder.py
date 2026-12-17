@@ -27,7 +27,7 @@ sys.path.insert(0, GEN)
 import holder  # noqa: E402
 import canon  # noqa: E402
 import gen  # noqa: E402
-import build  # noqa: E402
+from build import SKIP_COURSES  # noqa: E402
 
 STEM_RE = re.compile(r"^[0-9a-f]{56}\.[0-9a-f]{64}$")
 FLAGSHIP = ("ae192632aabe00ed2042eaef596bc15f3887fa32e75e8f9b8fa516df."
@@ -153,7 +153,7 @@ def test_registry_shape_and_signed_flag():
     # count turns every such addition into a test edit.
     with open(os.path.join(GEN, "credentials.json")) as f:
         expected = {f"{r['course_id']}.{r['slt_hash']}" for r in json.load(f)
-                    if not build.withheld(r["course_id"], r["slt_hash"])}
+                    if r["course_id"] not in SKIP_COURSES}
     assert set(reg) == expected, f"registry keys != credentials.json records ({len(reg)} vs {len(expected)})"
     for stem, meta in reg.items():
         assert STEM_RE.match(stem), f"registry key not a valid stem: {stem}"
@@ -179,11 +179,12 @@ def test_registry_carries_design_only_when_set():
     print("  ✅ registry: design copied from the row when set, absent otherwise")
 
 
-def test_registry_excludes_withheld_badges():
+def test_registry_excludes_skip_courses():
     reg = holder.build_registry()
     for stem in reg:
-        assert not build.withheld(*stem.split(".")), f"a withheld badge leaked into the registry: {stem}"
-    print("  ✅ registry excludes withheld badges (matches the built badge set)")
+        course_id = stem.split(".")[0]
+        assert course_id not in SKIP_COURSES, f"SKIP_COURSES leaked into registry: {course_id}"
+    print("  ✅ registry excludes SKIP_COURSES (matches the built badge set)")
 
 
 def test_output_byte_identical_to_committed():

@@ -34,19 +34,16 @@ _TRANSLIT = {
 }
 
 
-def sanitize_title(s, keep=frozenset()):
+def sanitize_title(s):
     """Map an arbitrary title into the embedded font subset so it always renders.
-    Characters in `keep` pass through: a caller that ships the accent faces passes
-    gen.ACCENTS.
     Accents are stripped via NFKD (é -> e); known symbols are transliterated;
     anything still outside the subset is dropped; runs of whitespace collapse."""
     if not s:
         return s
     s = "".join(_TRANSLIT.get(ch, ch) for ch in s)
-    s = unicodedata.normalize("NFC", s) if keep else s
-    s = "".join(ch if ch in keep else unicodedata.normalize("NFKD", ch) for ch in s)
+    s = unicodedata.normalize("NFKD", s)
     s = "".join(ch for ch in s if not unicodedata.combining(ch))  # drop accents
-    s = "".join(ch if ch in SAFE or ch in keep else "" for ch in s)  # drop the rest
+    s = "".join(ch if ch in SAFE else "" for ch in s)            # drop the rest
     return re.sub(r"\s{2,}", " ", s).strip()
 
 
@@ -93,7 +90,7 @@ def render_badge(course_id, slt_hash, network="mainnet", *, fetch_titles=None, b
     return gen.render_svg(course_title=ct, module_title=mt,
                           course_id=course_id, slt_hash=slt_hash,
                           network=network, image=image,
-                          **styles.render_kwargs(course_id, slt_hash))
+                          **styles.render_kwargs(course_id))
 
 
 if __name__ == "__main__":

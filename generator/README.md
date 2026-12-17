@@ -83,28 +83,17 @@ and its record must say where the partner's written approval lives.
 `python3 style.py --check` validates the directory on its own. Like art, a style is
 drawn only and never signed: changing one is rebuild + re-bake, never re-sign.
 
-A style may also set an `emblem`: a picture drawn between the titles and the hashes,
-one per badge, from `<course_id>.<slt_hash>.emblem.png`. It is a plain PNG with no
-metadata, and it needs the partner's written approval like a logo.
-
-**Releasing part of a withheld course.** `build.SKIP_COURSES` holds back a whole
-course. Add a badge id to `build.RELEASED_BADGES` to publish that badge and keep the
-others withheld on every path.
-
-**Accents.** Titles keep accented Latin letters. The faces for them are in
-`fonts_accents.css` (badges) and `page_fonts_accents.css` (pages), and are inlined only
-where a title needs one, so no other published file changes. `imaging/fonts/` holds the
-static faces the PNGs are drawn with. Rebuild them with `embed_fonts.py accents` and
-`embed_fonts.py raster`.
+**PNG fonts.** `imaging/fonts/` holds the static faces the PNGs and OG cards are drawn
+with, because the rasterizer can't read the variable faces in `fonts.css`. Rebuild them
+with `embed_fonts.py raster`. Both families are under the SIL Open Font License, in
+`imaging/fonts/OFL.txt`.
 
 **Badge designs.** A `credentials.json` row may carry a `design`, set by Andamio
 (`gen.DESIGNS`). Without one, a badge shows the `COURSE` and `MODULE` labels.
 `course-credential` shows the same two titles, with the credential labelled
 `CREDENTIAL` (Andamio Issuer credentials). `title-only` shows one unlabelled title,
 centered between the logo and the divider, for a credential that stands alone; the
-row repeats that title as both `course_title` and `module_title`. `cycle` is for a
-course whose modules are called Cycles: the course title has no label, and the row's
-`Cycle 1 - Title` draws as `CYCLE 1` over the title. The pages, OG
+row repeats that title as both `course_title` and `module_title`. The pages, OG
 card and holder viewer read the design (`_registry.json` carries it) and show the
 title once; the web component has only its two title attributes, so it shows equal
 titles once. A row with a `design` is hand-set: `make fetch` keeps its titles and

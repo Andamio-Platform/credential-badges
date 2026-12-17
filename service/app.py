@@ -30,7 +30,7 @@ sys.path.insert(0, os.path.join(REPO, "generator"))
 import logjson                      # noqa: E402  (JSON log lines + request trace)
 import render                       # noqa: E402  (generator render-core)
 from api_client import GatewayError  # noqa: E402
-from build import withheld           # noqa: E402  (single source of truth for withheld badges)
+from build import SKIP_COURSES       # noqa: E402  (single source of truth for withheld courses)
 
 log = logging.getLogger("badge")
 
@@ -76,7 +76,7 @@ def serve_badge(name, *, cache, networks, render_fn=render.render_badge, placeho
     # would publish + permanently cache art the project held back. Mirror the
     # static host: 404, never render, never cache. Checked before the cache read
     # so a previously-cached object for a now-withheld course is not served.
-    if withheld(course_id, slt_hash):
+    if course_id in SKIP_COURSES:
         if placeholder is not None:
             return _svg(404, placeholder, cacheable=False)
         return _resp(404, "badge unavailable (withheld)\n", "text/plain")

@@ -12,8 +12,6 @@ Files live in styles/, keyed by course id:
 
     styles/<course_id>.json       the style record (below)
     styles/<course_id>.logo.svg   the logo, when the record names one
-    styles/<course_id>.<slt_hash>.emblem.png
-                                  one badge's picture, when the record sets "emblem"
 
 The record:
 
@@ -22,13 +20,8 @@ The record:
       "approval": "where the partner's written approval for the logo lives",
       "base": {<every colors.BASE token>},     # the field, rings, OG card
       "interior": {<every gen.INT token>},     # the plate and its text
-      "logo": {"height": 62, "dx": -12, "gap": 44},  # optional
-      "emblem": {"height": 234}                      # optional
+      "logo": {"height": 62, "dx": -12, "gap": 44}   # optional
     }
-
-An emblem is a picture drawn between the titles and the hashes. It is a plain
-PNG (no metadata chunks, so it carries nothing but the image), each badge has
-its own, and it needs the partner's written approval like a logo does.
 
 A logo may contain only <svg>, <g>, <circle> and <path>, with presentation
 attributes. Never <line>: decode.py reads ring ticks as <line> elements, so a
@@ -38,13 +31,10 @@ SVGs are opened directly in browsers.
 
     python3 style.py --check     validate styles/ on its own
 """
-import base64
 import json
 import os
 import re
-import struct
 import sys
-import zlib
 import xml.etree.ElementTree as ET
 
 import colors
@@ -67,10 +57,6 @@ _NUM_RE = re.compile(r"^-?[0-9]+(\.[0-9]+)?$")
 _PATH_RE = re.compile(r"^[MLCZmlcz0-9 .,-]+$")
 LOGO_MAX_BYTES = 32 * 1024
 LOGO_KEYS = {"height", "dx", "gap"}
-_EMBLEM_RE = re.compile(r"^([0-9a-f]{56})\.([0-9a-f]{64})\.emblem\.png$")
-EMBLEM_MAX_BYTES = 96 * 1024
-EMBLEM_MAX_WIDTH = 480          # canvas px, inside the plate at the emblem's height
-_PNG_CHUNKS = {b"IHDR", b"PLTE", b"tRNS", b"IDAT", b"IEND"}
 
 
 class StyleError(Exception):
@@ -133,32 +119,6 @@ def check_logo(data):
     return float(vb[2]), float(vb[3]), inner
 
 
-def check_emblem(data):
-    """Validate an emblem PNG and return (width, height). Raises StyleError."""
-    if len(data) > EMBLEM_MAX_BYTES:
-        raise StyleError(f"emblem is {len(data)} bytes, over {EMBLEM_MAX_BYTES}")
-    if data[:8] != b"\x89PNG\r\n\x1a\n":
-        raise StyleError("emblem is not a PNG")
-    i, dims, last = 8, None, None
-    while i < len(data):
-        if last == b"IEND":
-            raise StyleError("emblem has bytes after the end of the image")
-        if i + 12 > len(data):
-            raise StyleError("emblem is truncated")
-        n, kind = struct.unpack(">I4s", data[i:i + 8])
-        body, end = data[i + 8:i + 8 + n], i + 12 + n
-        if end > len(data) or struct.unpack(">I", data[end - 4:end])[0] != zlib.crc32(kind + body):
-            raise StyleError(f"emblem chunk {kind!r} is damaged")
-        if kind not in _PNG_CHUNKS:
-            raise StyleError(f"emblem carries a {kind.decode('latin-1')} chunk; only the image may ship")
-        if kind == b"IHDR":
-            dims = struct.unpack(">II", body[:8])
-        i, last = end, kind
-    if last != b"IEND" or not dims or 0 in dims:
-        raise StyleError("emblem is incomplete")
-    return dims
-
-
 class Styles:
     def __init__(self, records):
         self._records = records
@@ -187,19 +147,12 @@ class Styles:
         rec = self._records.get(course_id)
         return None if rec is None else rec.get("logo")
 
-    def emblem_for(self, course_id, slt_hash):
-        rec = self._records.get(course_id)
-        return None if rec is None else rec.get("emblems", {}).get(slt_hash)
-
-    def render_kwargs(self, course_id, slt_hash=None):
+    def render_kwargs(self, course_id):
         """The style half of gen.render_svg's keyword arguments."""
         kw = {"pal": self.badge_palette(course_id)}
         logo = self.logo_for(course_id)
         if logo is not None:
             kw["logo"] = logo
-        emblem = self.emblem_for(course_id, slt_hash)
-        if emblem is not None:
-            kw["emblem"] = emblem
         return kw
 
 
@@ -225,17 +178,13 @@ def load(style_dir=STYLE_DIR):
     names = sorted(os.listdir(style_dir))
     problems, records = [], {}
     logos = {m.group(1) for m in map(_LOGO_RE.match, names) if m}
-    emblems = {}
-    for m in filter(None, map(_EMBLEM_RE.match, names)):
-        emblems.setdefault(m.group(1), []).append((m.group(2), m.group(0)))
     for name in names:
         if name.startswith("."):
             continue
         m = _NAME_RE.match(name)
         if not m:
-            if not (_LOGO_RE.match(name) or _EMBLEM_RE.match(name)):
-                problems.append(f"{name}: not <course_id>.json, <course_id>.logo.svg or "
-                                "<course_id>.<slt_hash>.emblem.png")
+            if not _LOGO_RE.match(name):
+                problems.append(f"{name}: not <course_id>.json or <course_id>.logo.svg")
             continue
         cid = m.group(1)
         try:
@@ -243,7 +192,7 @@ def load(style_dir=STYLE_DIR):
         except ValueError as e:
             problems.append(f"{name}: not JSON ({e})")
             continue
-        known = {"name", "approval", "base", "interior", "logo", "emblem"}
+        known = {"name", "approval", "base", "interior", "logo"}
         if set(rec) - known:
             problems.append(f"{name}: unknown keys {sorted(set(rec) - known)}")
         if not (isinstance(rec.get("name"), str) and rec["name"].strip()):
@@ -267,36 +216,9 @@ def load(style_dir=STYLE_DIR):
                     out["logo"] = dict(spec, vw=vw, vh=vh, markup=inner)
                 except StyleError as e:
                     problems.append(f"{cid}.logo.svg: {e}")
-        if "emblem" in rec:
-            spec = rec["emblem"] or {}
-            h = spec.get("height") if isinstance(spec, dict) else None
-            if not (isinstance(rec.get("approval"), str) and rec["approval"].strip()):
-                problems.append(f"{name}: an emblem needs 'approval' saying where the partner's written approval lives")
-            if cid not in emblems:
-                problems.append(f"{name}: sets an emblem but has no {cid}.<slt_hash>.emblem.png")
-            if set(spec) != {"height"} or not isinstance(h, (int, float)) or not 80 <= h <= 280:
-                problems.append(f"{name}: emblem needs exactly a numeric 'height' from 80 to 280")
-            else:
-                out["emblems"] = {}
-                for slt, fname in emblems.get(cid, []):
-                    with open(os.path.join(style_dir, fname), "rb") as f:
-                        data = f.read()
-                    try:
-                        pw, ph = check_emblem(data)
-                    except StyleError as e:
-                        problems.append(f"{fname}: {e}")
-                        continue
-                    if h * pw / ph > EMBLEM_MAX_WIDTH:
-                        problems.append(f"{fname}: {h * pw / ph:.0f}px wide at height {h}, over {EMBLEM_MAX_WIDTH}")
-                    out["emblems"][slt] = {"height": h, "width": h * pw / ph,
-                                           "uri": "data:image/png;base64," + base64.b64encode(data).decode()}
-        elif cid in emblems:
-            problems.append(f"{name}: has emblem files but sets no emblem")
         records[cid] = out
     for cid in logos - set(records):
         problems.append(f"{cid}.logo.svg: no {cid}.json names it")
-    for cid in set(emblems) - set(records):
-        problems.append(f"{cid}: emblem files but no {cid}.json")
     if problems:
         raise StyleError("bad badge style(s):\n  " + "\n  ".join(problems))
     return Styles(records)

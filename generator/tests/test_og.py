@@ -97,13 +97,13 @@ def test_background_uses_badge_palette():
 
 
 def test_out_of_subset_glyphs_sanitized():
-    """Accented Latin letters stay, because the raster faces carry them. Anything
-    else outside the subset is transliterated or dropped, so no missing-glyph box
-    reaches the card."""
+    """A title carrying characters outside the embedded font subset is sanitized
+    (accents stripped/transliterated) so no missing-glyph box reaches the card."""
     rec = dict(REC, course_title="Café résumé — Ñoño ×2", module_title="Prüfung")
     svg = og._card_svg(rec)
-    assert "×" not in svg, "un-sanitized glyph leaked into the card"
-    assert "Café résumé" in svg and "Prüfung" in svg
+    for ch in "éüñ×":
+        assert ch not in svg, f"un-sanitized glyph {ch!r} leaked into the card"
+    assert "Cafe resume" in svg  # accents stripped, em dash kept in subset
     print("  ✅ out-of-subset title glyphs sanitized")
 
 

@@ -42,7 +42,7 @@ import sys
 import canon
 import gen
 from gen import HOST, ISSUER
-from build import withheld
+from build import SKIP_COURSES
 from page import _is_baked
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -101,13 +101,13 @@ def status_fields_for(credential, keys):
 
 def build_registry():
     """``stem -> {course_title, module_title, signed, design?}`` for every built badge
-    (same build.withheld filter as page.py/build.py). ``signed`` is True only for a
+    (same SKIP_COURSES filter as page.py/build.py). ``signed`` is True only for a
     baked/signed SVG (CONCEPTS: Flagship Badge) — the client uses it to scope the
     suspension check (only signed badges are covered by the key-epoch status
     list) and the signature-depth link. ``design`` is present only on a row that
     sets one, so the viewer draws a title-only badge from the design, never from
     two titles that happen to match. Keys sorted for deterministic output."""
-    recs = [r for r in json.load(open(DATA)) if not withheld(r["course_id"], r["slt_hash"])]
+    recs = [r for r in json.load(open(DATA)) if r["course_id"] not in SKIP_COURSES]
     keys = json.load(open(KEYS))["keys"]
     reg = {}
     for r in recs:

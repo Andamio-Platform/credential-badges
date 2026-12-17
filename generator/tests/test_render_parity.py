@@ -30,7 +30,7 @@ import build      # noqa: E402
 
 def _nonskipped_records():
     data = json.load(open(os.path.join(GEN, "credentials.json")))
-    return [r for r in data if not build.withheld(r["course_id"], r["slt_hash"])]
+    return [r for r in data if r["course_id"] not in build.SKIP_COURSES]
 
 
 # A BAKED badge (tools/bake-signed-vc.ts) has its <openbadges:credential> block
