@@ -156,6 +156,58 @@ signature. Evidence: [`signing/validation/README.md`](signing/validation/README.
 
 Procedure: the class-artifact-signing runbook, in the private `andamio-ops` repo.
 
+---
+
+# Open governance readiness (LF Decentralized Trust)
+
+Credential Badges moves into neutral governance, with Andamio's deployment at
+`credentials.andamio.io` as its first adopter. The intended path is a proposal
+to LF Decentralized Trust for incubation as a ledger-neutral credential
+interoperability layer, with Andamio/Cardano as the first reference
+implementation and production adopter.
+
+The technology is ready for that conversation. The project structure is not
+yet ready. The gates before submission are Govern and the proposal itself.
+Extract and Demonstrate are work during incubation: the reusable layer is
+extracted, not rebuilt. Architecture map: [`docs/architecture/`](docs/architecture/README.md).
+
+## Govern — before submission
+
+- [ ] `GOVERNANCE.md`, `MAINTAINERS.md`, `SECURITY.md`, `ADOPTERS.md`, and decision records
+- [ ] DCO sign-off required, and a DCO check enabled on the repository
+- [ ] GitHub private vulnerability reporting enabled, and a security alias that reaches every maintainer
+- [ ] A maintainer from an organization other than Andamio is wanted. LFDT's entry considerations say maintainers need not be from different companies, and that different companies are a positive sign
+- [ ] At least two sponsors from different organizations
+- [ ] Public technical discussion channel and a regular public call
+- [ ] Incubation proposal drafted against the LFDT template and socialized with the TAC and adjacent projects (Identus, CREDEBL, AnonCreds, ToIP, Cacti)
+
+## After submission
+
+- [ ] Neutral project and package names, cleared with LFDT marketing. The proposal goes in as Credential Badges, and the web component keeps an `andamio-badge` alias
+
+## Extract — during incubation
+
+- [x] Layer map that separates core, adapter, presentation, and deployment ([`docs/architecture/README.md`](docs/architecture/README.md))
+- [x] Evidence-adapter contract ([`docs/architecture/evidence-adapter.md`](docs/architecture/evidence-adapter.md))
+- [ ] Source-neutral credential core beside the existing mapper, with a CI equivalence test (`core(adapter(anchor))` = `mapCredential(anchor)`)
+- [ ] Cardano/Andamio repackaged as the first adapter, wrapping the existing anchor gate unchanged
+- [ ] Issuer service switched to the core and adapter path. **Signed bytes and expansion pins must not move.**
+- [ ] Deployment configuration (issuer DID, URLs, registry) passed in instead of imported constants
+
+## Demonstrate — during incubation
+
+- [ ] A second, deliberately simple reference adapter for a non-ledger source, issuing through the same core
+- [ ] A second adapter for another ledger or protocol, ideally built by an outside contributor
+- [ ] Andamio listed as the first production adopter
+
+## Gaps we are keeping visible
+
+Multi-mapper dispatch was never built, and the service serves one adapter.
+Issuer identity is single-tenant (per-organization DIDs are designed, not built:
+#4, #6). The signature-bearing verifier states and per-holder baked artifacts
+(Phase 3 above) are open. The extension vocabulary lives in an Andamio namespace,
+and a neutral namespace would be a new context version, never an edit to `v1`.
+
 ## Where to dig deeper
 
 - **Repo map for new contributors:** [`MOC.md`](MOC.md)
