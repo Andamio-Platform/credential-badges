@@ -349,6 +349,38 @@ test("malformed params -> 400 with ZERO upstream calls", async () => {
   }
 });
 
+// Aliases are untrusted on-chain data. Two in the live holder set fall outside
+// [A-Za-z0-9_-]{1,64}: one is an XSS payload, one has a space.
+test("alias outside the allowlist -> 400 with ZERO upstream calls", async () => {
+  const h = await startHarness();
+  try {
+    for (const alias of ["'\"name123'' onload='alert()'", "Tevo Saks", "a".repeat(65)]) {
+      const res = await fetch(
+        h.url(`/credentials/mainnet/${SUBJECT.courseId}/${SUBJECT.sltHash}/${encodeURIComponent(alias)}`),
+      );
+      assert.equal(res.status, 400, alias);
+      assert.equal((await res.json() as any).error, "invalid-params");
+    }
+    assert.equal(h.scanCalls.length, 0);
+    assert.equal(h.signCalls(), 0);
+  } finally {
+    await h.close();
+  }
+});
+
+test("a 64-character alias passes validation and reaches the chain lookup", async () => {
+  const h = await startHarness();
+  try {
+    const res = await fetch(
+      h.url(`/credentials/mainnet/${SUBJECT.courseId}/${SUBJECT.sltHash}/${"a".repeat(64)}`),
+    );
+    assert.notEqual(res.status, 400);
+    assert.ok(h.scanCalls.length > 0);
+  } finally {
+    await h.close();
+  }
+});
+
 test("valid-but-other network -> 404 wrong-network; unknown network -> 400", async () => {
   const h = await startHarness();
   try {

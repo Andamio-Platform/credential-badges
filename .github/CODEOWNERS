@@ -83,8 +83,8 @@
 # Alias allowlist. Aliases are untrusted on-chain data — the live holder set
 # contains an XSS payload — and the issuer interpolates them into upstream URL
 # paths. ALIAS_RE in server.ts refuses anything outside [A-Za-z0-9_-]{1,64}
-# before any chain call; the nginx holder route above repeats the same charset.
-# Widening it gets a deliberate review.
+# before any chain call; the nginx holder route above and badges/_holder.js
+# repeat the same charset. Widening it gets a deliberate review.
 /issuer-service/src/server.ts @workshop-maybe @adrian1-dot
 
 # The liveness guard for this file. GitHub never warns about a pattern that

@@ -1,7 +1,7 @@
 # Third-Party Display Targets — Research
 
 **Date:** 2026-08-02
-**Companions:** [`archive/open-questions.md`](https://github.com/Andamio-Platform/credential-badges/blob/60d39c29f05ed65579895aa8b2bf9d328b4d4c00/archive/open-questions.md), `docs/mapping.md`, [`archive/CORNERS-CUT.md`](https://github.com/Andamio-Platform/credential-badges/blob/60d39c29f05ed65579895aa8b2bf9d328b4d4c00/archive/CORNERS-CUT.md), and `end-user-ux-research.md` — the last is **not in this repo**: it is internal strategy material whose canonical home is the private orchestration vault, and `.gitignore` keeps it out deliberately. Citations to it below are for readers with vault access.
+**Companions:** [`archive/open-questions.md`](https://github.com/Andamio-Platform/credential-badges/blob/60d39c29f05ed65579895aa8b2bf9d328b4d4c00/archive/open-questions.md), `docs/mapping.md`, [`archive/CORNERS-CUT.md`](https://github.com/Andamio-Platform/credential-badges/blob/60d39c29f05ed65579895aa8b2bf9d328b4d4c00/archive/CORNERS-CUT.md), and `end-user-ux-research.md` — the last is **not in this repo**: it is internal strategy material whose canonical home is the private orchestration vault. Citations to it below are for readers with vault access.
 **Source trigger:** "What is a LinkedIn `certUrl`, and does this project deliver it?" — widened into where else an Andamio credential can be posted and viewed.
 
 **Status: research only. Nothing here is decided, and nothing here is a plan.**

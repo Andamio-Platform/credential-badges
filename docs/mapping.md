@@ -86,7 +86,7 @@ This applies retroactively: the existing preprod sample already follows the rule
 
 | OB 3.0 field | Source | Rule | Notes |
 |---|---|---|---|
-| `issuer.id` | generated | `did:key:z6Mk...` | Ed25519 multibase-encoded public key. Spike uses a throwaway key. Production issuer identity (DID method + per-org sovereignty tier + key custody) is tracked as `credential-badges` #3–#8. |
+| `issuer.id` | generated | `did:key:z6Mk...` | Ed25519 multibase-encoded public key. Spike uses a throwaway key. Production issuer identity (DID method + per-org sovereignty tier + key custody) is the consolidated decision in the spike's [`open-questions.md`](https://github.com/Andamio-Platform/credential-badges/blob/60d39c29f05ed65579895aa8b2bf9d328b4d4c00/archive/open-questions.md) Q3, tracked as `credential-badges` #3–#8. |
 | `issuer.type` | constant | `["Profile"]` | Required by OB 3.0. |
 | `issuer.name` | derived | `"Andamio ({teacherAlias} on Cardano {network})"` | Production: organization name from issuer registry. |
 | `issuer.url` | constant | `https://credentials.preprod.andamio.io/issuer` | Will return the Issuer Profile JSON-LD when the credential service ships. |
@@ -96,7 +96,7 @@ This applies retroactively: the existing preprod sample already follows the rule
 
 | OB 3.0 field | Source | Rule | Notes |
 |---|---|---|---|
-| `credentialSubject.id` | derived | `urn:andamio:{network}:recipient:{studentStateAsset}` | Pseudonymous, stable, fully on-chain-derivable. **Open question**: do we want to support email-hash, did:web, or wallet-bound DID per recipient preference? Plan §5 / open-questions.md. |
+| `credentialSubject.id` | derived | `urn:andamio:{network}:recipient:{studentStateAsset}` | Pseudonymous, stable, fully on-chain-derivable. **Open question**: do we want to support email-hash, did:web, or wallet-bound DID per recipient preference? See the spike's [`open-questions.md`](https://github.com/Andamio-Platform/credential-badges/blob/60d39c29f05ed65579895aa8b2bf9d328b4d4c00/archive/open-questions.md). |
 | `credentialSubject.type` | constant | `["AchievementSubject"]` | Required by OB 3.0. |
 | `credentialSubject.achievement` | nested object | see below | One Achievement per credential. |
 
@@ -109,7 +109,7 @@ This applies retroactively: the existing preprod sample already follows the rule
 | `achievement.name` | derived | `course.title` |  |
 | `achievement.description` | derived | `course.description` |  |
 | `achievement.criteria.narrative` | synthesized | Markdown listing every SLT + the on-chain anchor reference | This is the human-readable evidence statement. We render the SLTs verbatim from `module.slts` and append the policy_id so verifiers see the chain anchor immediately. |
-| `achievement.alignment` | synthesized | One `Alignment` per SLT, pointing to a future `https://credentials.preprod.andamio.io/achievement/{course_id}/{slt_hash}#slt-N` URL | This is the natural OB 3.0 hook for our SLT structure: each SLT becomes an alignment to an Andamio-hosted competency definition. The URLs don't resolve yet — flagged in open-questions.md. |
+| `achievement.alignment` | synthesized | One `Alignment` per SLT, pointing to a future `https://credentials.preprod.andamio.io/achievement/{course_id}/{slt_hash}#slt-N` URL | This is the natural OB 3.0 hook for our SLT structure: each SLT becomes an alignment to an Andamio-hosted competency definition. The URLs don't resolve yet — flagged in the spike's [`open-questions.md`](https://github.com/Andamio-Platform/credential-badges/blob/60d39c29f05ed65579895aa8b2bf9d328b4d4c00/archive/open-questions.md). |
 
 ## Evidence
 
@@ -124,7 +124,7 @@ This applies retroactively: the existing preprod sample already follows the rule
 
 | Field | Rule | Notes |
 |---|---|---|
-| `andamio:onChainAnchor` | object with `network`, `type` (open-ended string naming the `local_state_type` as `course-state` / `project-state` / etc.), `policyId`, `assetName`, `assetFingerprint`, `blockfrostAsset`, `explorerUrl`, `claimTxHash`. The typed hash itself (`sltHash` / `stateHash`) lives on `onChainAttestation`. | Custom property. **Gap**: we have not yet defined an `andamio` JSON-LD context that aliases this term properly. JSON-LD expansion currently emits this as a fully-prefixed but un-namespaced predicate, which the digitalbazaar `jsonld` library accepts as a relative IRI. For OB 3.0 conformance we need to publish a context at e.g. `https://credentials.andamio.io/context/v1.jsonld` and add it to the `@context` array. Tracked in open-questions.md. |
+| `andamio:onChainAnchor` | object with `network`, `type` (open-ended string naming the `local_state_type` as `course-state` / `project-state` / etc.), `policyId`, `assetName`, `assetFingerprint`, `blockfrostAsset`, `explorerUrl`, `claimTxHash`. The typed hash itself (`sltHash` / `stateHash`) lives on `onChainAttestation`. | Custom property. **Gap**: we have not yet defined an `andamio` JSON-LD context that aliases this term properly. JSON-LD expansion currently emits this as a fully-prefixed but un-namespaced predicate, which the digitalbazaar `jsonld` library accepts as a relative IRI. For OB 3.0 conformance we need to publish a context at e.g. `https://credentials.andamio.io/context/v1.jsonld` and add it to the `@context` array. Tracked in the spike's [`open-questions.md`](https://github.com/Andamio-Platform/credential-badges/blob/60d39c29f05ed65579895aa8b2bf9d328b4d4c00/archive/open-questions.md). |
 | `andamio:requires` | array of `{ achievementId, enforcement, policyReference, rationale }` | Cross-issuer prerequisite extension, flat array (implicit `allOf`). Each entry's `achievementId` is the full three-part URN of the required credential. Works uniformly for course→course, course→project, project→course, multi-prereq, and future local-state-type chains. v1 ratification 2026-04-23. See [`prerequisite-chaining.md`](prerequisite-chaining.md) for the full design. |
 | `andamio:onChainAttestation` | object recording where the recipient's earned attestation lives on-chain: `type` (e.g., `global-state-entry`), `policyId`, `sltHash` (course attestations) **or** `stateHash` (project attestations), `globalStateUtxo`, `globalStateDatumHash`, `verification`. | Path B real-recipient field. Points at the specific UTXO + datum entry that proves THIS attestation. The `policyId` + typed hash pair is denormalized from the parent `achievement.id` URN for verifier ergonomics. Introduced 2026-04-23; field naming refined 2026-05-12. The verifier accepts `completionHash` as a legacy alias. |
 | `andamio:accessToken` | object on `credentialSubject`: Access Token NFT pair info (`u<alias>` user token + `g<alias>` global state reference), holder address, global state script address, global state UTXO | Path B identity extension — the recipient's canonical on-chain identity per Andamio v2 Access Token model. Introduced 2026-04-23. |

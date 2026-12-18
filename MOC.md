@@ -102,8 +102,8 @@ Operational runbooks live in the private `andamio-ops` repo, `runbooks/credentia
 | `docs/lfdt/incubation-proposal.md` | **Working draft, not submitted.** The LF Decentralized Trust incubation proposal, following LFDT's proposal template, with TODOs for sponsors, the dependency and font license audit, and Effort and Resources. The project's name does not block submission. |
 | `ROADMAP.md` | **Living public checklist** of what's next, by phase. Tick boxes as items close. Start here if you want the "where are we right now" view. |
 | `docs/badge-registry.md` | **Normative.** The `badge_id` = `<course_id>.<slt_hash>` convention, where the three registry artifacts live, and 11 invariants — chiefly *the name is frozen, the picture is not* (I3/I4) and *registry membership gates signing, not rendering* (I8). Closes #11. |
-| `docs/mapping.md` | Field-by-field Andamio → OB 3.0 mapping, the URN convention, and `slt_hash` semantics. Cited by `docs/badge-registry.md` as current authority. Written during the OB 3.0 prototype; moved out of `archive/` by #117. |
-| `docs/credential-imagery.md` | The v1 design decision for the `badges/` directory: imagery is presentation, never identity. Moved out of `archive/` by #117. |
+| `docs/mapping.md` | Field-by-field Andamio → OB 3.0 mapping, the URN convention, and `slt_hash` semantics. Cited by `docs/badge-registry.md` as current authority. Written during the OB 3.0 prototype. |
+| `docs/credential-imagery.md` | The v1 design decision for the `badges/` directory: imagery is presentation, never identity. |
 | `docs/prerequisite-chaining.md` | The `andamio:requires` prerequisite extension: shape, semantics, PQ1–PQ6 defaults. |
 
 ## Signing package — `signing/`
@@ -130,4 +130,4 @@ Distinct from `issuer-service/`, which signs on demand per holder as a long-runn
 - **Allowlist or it doesn't ship.** To serve a new path, add an explicit `COPY` line in `Dockerfile`, the matching entry in `scripts/ci/check-allowlist.sh`, **and** a `!`-re-include in `.dockerignore` (its `*` base excludes everything, including dot-dirs like `.well-known/`). All must change together; CI enforces the allowlist, and trust-critical served paths are CODEOWNERS-gated.
 - **Versioned `vN.jsonld` files are immutable once published.** Fix typos by shipping a new version. Image tags are immutable; re-pushing an existing image tag is rejected.
 - **No `:latest`, no branch deploy, no `workflow_dispatch` deploy.** Only `git tag vX.Y.Z && git push origin vX.Y.Z` deploys.
-- **Signing code and history are committed but not served.** `docs/`, `signing/`, and tooling are in `IGNORED_PREFIXES` — they live in the repo for transparency and history but never ship in the Docker image. `signing/` is production; `archive/` is history.
+- **Signing code and history are committed but not served.** `docs/`, `signing/`, and tooling are in `IGNORED_PREFIXES` — they live in the repo for transparency and history but never ship in the Docker image. `signing/` is production.
