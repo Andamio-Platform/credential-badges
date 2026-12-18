@@ -23,11 +23,9 @@ Welcome. The fast path in:
 | You want to... | Go to |
 |---|---|
 | See a live badge | the link above, or any `credentials.andamio.io/badges/<policy_id>.<slt_hash>.svg` |
-| Map the repo (one line per component) | [`MOC.md`](MOC.md) |
 | Regenerate the badges locally (offline, Python 3 only) | `make badges` |
 | Set up and contribute | [`CONTRIBUTING.md`](CONTRIBUTING.md) |
-| See where this is going | [`ROADMAP.md`](ROADMAP.md) |
-| Find the deploy workflows | [`DEPLOY.md`](DEPLOY.md) |
+| Find the deploy workflows | [`.github/workflows/`](.github/workflows/) (`deploy*.yml`, one per release-tag pattern) |
 
 **The one rule to know first:** badges are **build output, not hand-authored files**. *"If it can be generated, it must be generated."* Each SVG is rendered deterministically from on-chain data by the generator in [`generator/`](generator/README.md). Never hand-edit a file in `badges/`. Change the generator (or the source data) and regenerate.
 
@@ -80,22 +78,13 @@ The badge is now an independently verifiable OB 3.0 / Verifiable Credential that
 
 **A badge's proof is now its signature *and* its Proof-Ring encoding *and* its on-chain anchor.**
 
-**Not built:** the per-holder half of baking. A baked badge carries the holder-free Class Achievement — what the badge *means* — not a per-holder credential. That is deliberate: holder identity in public git history is permanent and un-purgeable, so per-holder artifacts are served on demand rather than committed. See [`ROADMAP.md`](ROADMAP.md) and [#89](https://github.com/Andamio-Platform/credential-badges/issues/89).
+**Not built:** the per-holder half of baking. A baked badge carries the holder-free Class Achievement — what the badge *means* — not a per-holder credential. That is deliberate: holder identity in public git history is permanent and un-purgeable, so per-holder artifacts are served on demand rather than committed. See [#89](https://github.com/Andamio-Platform/credential-badges/issues/89).
 
-> **Two version axes, do not conflate them.** The repo/release tag (`v1.0.0`, which deploys the static host) is separate from the **JSON-LD schema version**. `v1.jsonld` shipped 2026-07-23 as a byte-copy of the (mutated) v0 at a fresh URL — a cache-migration bump, not a vocabulary change (see `docs/solutions/conventions/never-mutate-published-jsonld-context.md`). Vocabulary changes ship as new version files (`v2.jsonld`, ...). Tagging the repo does not version the schema.
+> **Two version axes, do not conflate them.** The repo/release tag (`v1.0.0`, which deploys the static host) is separate from the **JSON-LD schema version**. `v1.jsonld` shipped 2026-07-23 as a byte-copy of the (mutated) v0 at a fresh URL — a cache-migration bump, not a vocabulary change; a published context is never edited in place. Vocabulary changes ship as new version files (`v2.jsonld`, ...). Tagging the repo does not version the schema.
 
 ---
 
-## Ongoing work (live checklist)
-
-The authoritative, phase-by-phase checklist lives in **[`ROADMAP.md`](ROADMAP.md)** (tick boxes as items close). Snapshot of what's live now and what's moving next:
-
-- [x] v1.0 mainnet core: render + serve any credential on demand (shipped 2026-06-29)
-- [x] Badges shown in the Andamio app (Credentials page)
-- [ ] **"Look at this badge" in the app** (in progress, `andamio-app-v2`): show earnable badges on the public course page, the badge in the module learning UX, and an enlarge + metadata + shareable-link path on the Credentials page ([app-v2 #738](https://github.com/Andamio-Platform/andamio-app-v2/issues/738))
-- [x] v1.1 Phase 0: evidence gate (external verifier runs + comprehension cohort) ([#15](https://github.com/Andamio-Platform/credential-badges/issues/15)–[#21](https://github.com/Andamio-Platform/credential-badges/issues/21))
-- [x] v1.1 Phase 1: Ed25519 sign key + `did.json` CI emission
-- [x] v1.1 Phase 2–3: signed-credential service + human verification page
+## Ongoing work
 
 Known issues and good entry points are in [GitHub Issues](https://github.com/Andamio-Platform/credential-badges/issues). Look for [`good first issue`](https://github.com/Andamio-Platform/credential-badges/labels/good%20first%20issue) and [`documentation`](https://github.com/Andamio-Platform/credential-badges/labels/documentation).
 
@@ -138,7 +127,7 @@ No output means the course is not registered.
 
 ## Contributing
 
-Credential badges are free and open source, and contributions are welcome. Start with [`CONTRIBUTING.md`](CONTRIBUTING.md) for the setup, the build-output rule, and how changes ship (tag-triggered deploy, served-file allowlist). New contributors: the [`good first issue`](https://github.com/Andamio-Platform/credential-badges/labels/good%20first%20issue) and [`documentation`](https://github.com/Andamio-Platform/credential-badges/labels/documentation) labels are the best entry points, and [`ROADMAP.md`](ROADMAP.md) shows what's next. Participation is covered by our [Code of Conduct](CODE_OF_CONDUCT.md).
+Credential badges are free and open source, and contributions are welcome. Start with [`CONTRIBUTING.md`](CONTRIBUTING.md) for the setup, the build-output rule, and how changes ship (tag-triggered deploy, served-file allowlist). New contributors: the [`good first issue`](https://github.com/Andamio-Platform/credential-badges/labels/good%20first%20issue) and [`documentation`](https://github.com/Andamio-Platform/credential-badges/labels/documentation) labels are the best entry points. Participation is covered by our [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Background
 

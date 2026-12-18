@@ -2,7 +2,7 @@
 
 This repo hosts Andamio's Open Badges 3.0 credential assets — the JSON-LD context, the issuer profile, and the badge imagery served at [`credentials.andamio.io`](https://credentials.andamio.io). Badges are **free and open source**: a credential badge is the visible, shareable face of an on-chain Andamio credential, and the source being open is part of the invitation. Thanks for taking a look.
 
-New here? Read [`README.md`](README.md) for what this is, [`MOC.md`](MOC.md) for a one-screen map of every component, and [`ROADMAP.md`](ROADMAP.md) for where it's going. Then skim the **Good first issues** below.
+New here? Read [`README.md`](README.md) for what this is. Then skim the **Good first issues** below.
 
 ## The one thing to know first
 
@@ -45,11 +45,11 @@ The deploy is **tag-triggered**, and there is intentionally **no `main`/branch d
 3. **Merge to `main`** once reviewed.
 4. **Deploy** is a separate, deliberate step (maintainers): bump and push a version tag — `git tag v1.0.3 && git push origin v1.0.3`. Artifact Registry tags are immutable, so always bump; never re-push an existing tag.
 
-The deploy workflows are listed in [`DEPLOY.md`](DEPLOY.md).
+Each deploy workflow in `.github/workflows/deploy*.yml` runs on its own release-tag pattern.
 
 ### The served-file allowlist
 
-Only an allowlisted set of files is baked into the served image (`Dockerfile` + `scripts/ci/check-allowlist.sh` enforce it). Repo material that is *not* served — `README.md`, `ROADMAP.md`, `MOC.md`, `docs/`, this file — lives in the repo without being deployed. If you add a new file that *should* be served, update the allowlist in the same PR; CI will fail otherwise.
+Only an allowlisted set of files is baked into the served image (`Dockerfile` + `scripts/ci/check-allowlist.sh` enforce it). Repo material that is *not* served — `README.md`, `docs/`, this file — lives in the repo without being deployed. If you add a new file that *should* be served, update the allowlist in the same PR; CI will fail otherwise.
 
 ### Hosted files are versioned, never edited in place
 

@@ -6,8 +6,7 @@
 > [LF-Decentralized-Trust/project-proposals](https://github.com/LF-Decentralized-Trust/project-proposals)).
 > When it is ready, it is copied into a pull request against that repository.
 > Before that, LFDT recommends socializing it with the TAC and with adjacent
-> project communities. Every **TODO** must be resolved first. The readiness
-> checklist is in [`ROADMAP.md`](../../ROADMAP.md).
+> project communities. Every **TODO** must be resolved first.
 >
 > Working name: **Credential Badges**. The open project's name is cleared with
 > LFDT marketing after submission, so it does not block submission.

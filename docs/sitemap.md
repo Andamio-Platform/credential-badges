@@ -10,8 +10,6 @@ by `SKIP_COURSES`, so **58 credentials**).
 credential references by URL is permanent: a badge in the wild names its context
 and signing key by URL for life.
 
-Related: [`MOC.md`](../MOC.md) maps components; this maps **URLs**.
-[`DEPLOY.md`](../DEPLOY.md) covers how they ship.
 
 ---
 
