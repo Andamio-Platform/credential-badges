@@ -84,12 +84,6 @@ The badge is now an independently verifiable OB 3.0 / Verifiable Credential that
 
 ---
 
-## Ongoing work
-
-Known issues and good entry points are in [GitHub Issues](https://github.com/Andamio-Platform/credential-badges/issues). Look for [`good first issue`](https://github.com/Andamio-Platform/credential-badges/labels/good%20first%20issue) and [`documentation`](https://github.com/Andamio-Platform/credential-badges/labels/documentation).
-
----
-
 ## How you can use this
 
 Some things you can build on today, and where it's headed:
