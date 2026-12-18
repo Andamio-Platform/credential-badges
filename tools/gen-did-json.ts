@@ -15,9 +15,8 @@
 //     -> 0xed01 multicodec prefix -> base58btc -> `publicKeyMultibase` -> did.json
 //
 // Pure and DETERMINISTIC: same registry in => byte-identical did.json out. No
-// timestamps, no randomness. The base58btc + multicodec logic mirrors the
-// spruce-verified encoder in `archive/src/keys.ts` (kept dependency-free on
-// purpose — this is a trust-critical, CODEOWNERS-gated path).
+// timestamps, no randomness. The base58btc + multicodec logic is kept
+// dependency-free on purpose — this is a trust-critical, CODEOWNERS-gated path.
 //
 // Usage (regenerate the committed file):
 //   node --experimental-strip-types tools/gen-did-json.ts > .well-known/did.json
@@ -53,8 +52,7 @@ function bytesToHex(bytes: Uint8Array): string {
     .join("");
 }
 
-// base58btc — BigInt encoder mirroring archive/src/keys.ts, with the matching
-// decode inverse used by the key-pin invariant. Leading zero bytes map to '1'.
+// base58btc — BigInt encoder, with the matching decode inverse used by the key-pin invariant. Leading zero bytes map to '1'.
 export function base58Encode(bytes: Uint8Array): string {
   let n = 0n;
   for (const b of bytes) n = (n << 8n) + BigInt(b);

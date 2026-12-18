@@ -45,8 +45,7 @@ name the original `spike/signer-spike/` paths as dated provenance.
 
 This package was `spike/signer-spike/` until it was promoted out. The name was
 the only thing prototype about it — the signing, the artifacts, and the CI jobs
-were all production. The prototype it grew from is retained as history at
-[`archive/`](../archive/README.md).
+were all production.
 
 Transcripts under [`transcripts/`](./transcripts/) record commands run against
 the old `spike/signer-spike/` path and are **never rewritten** — every KMS
@@ -239,7 +238,7 @@ Operator procedure, in order:
    key-2026-07 and its pins.
 
 Validation. The external verifiers resolve `did:web` live: spruce
-(`archive/verifier-spike/verifiers/spruce/run.sh <file>`, needs `cargo`) and the
+(`verifiers/spruce/run.sh <file>`, needs `cargo`) and the
 1EdTech validator. They can check the committed artifacts only once the
 `did.json` that publishes the signing key is live. The local dry run is signed by
 an ephemeral key, so they cannot check it.
@@ -301,8 +300,7 @@ npm run resign-check     # ONE deterministic KMS re-sign of the committed artifa
 # strict-equality drift guard is the normal posture.
 
 # spruce (independent verifier #1):
-cd ../archive/verifier-spike/verifiers/spruce
-./run.sh ../../../../signing/signed-credential.json
+verifiers/spruce/run.sh signed-credential.json
 
 # 1EdTech public validator (headless file upload):
 curl -X POST "https://verifybadge.org/api/validate?validatorId=OB30Inspector&other=" \

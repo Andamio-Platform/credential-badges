@@ -62,9 +62,7 @@ export const SUBJECT = {
   slot: 190131814,
   blockTime: "2026-06-17T12:08:25Z",
   // Andamio V2 Access Token (Scaffolding Era) global-state asset for the
-  // recipient: ASCII "g" + alias. Same derivation as the committed
-  // real-recipient sample (globalStateAssetNameAscii "gjames" for alias
-  // "james" — archive/samples/sustain-and-maintain-gimbalabs-james-real.jsonld).
+  // recipient: ASCII "g" + alias.
   studentStateAsset: "gjames",
   courseTitle: "Andamio Issuer",
   moduleTitle: "About Andamio Issuer",

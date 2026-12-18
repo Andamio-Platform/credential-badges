@@ -55,8 +55,7 @@ a deploy having happened. It's a post-deploy gate a human runs, alongside
 ## Provenance
 
 Written 2026-07-22 as a ground-truth stand-in for the 13th `verifybadge.org`
-probe while that validator held a stale copy of the mutated `v0` context — see
-[`docs/solutions/conventions/never-mutate-published-jsonld-context.md`](../../docs/solutions/conventions/never-mutate-published-jsonld-context.md).
+probe while that validator held a stale copy of the mutated `v0` context.
 That incident closed with the `v1` bump (PRs #64/#65) and a clean `VALID 13/13`.
 The live check outlived its incident: it is the only thing in the repo that
 looks at what production actually serves.

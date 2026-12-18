@@ -29,7 +29,7 @@ repo; that one maps the website.
 | `nginx/40-error-log-json.sh` | Entrypoint hook: creates the error-log FIFO and starts the reader before nginx starts. |
 | `Dockerfile` | Nginx-alpine image. **Explicit `COPY` of allowlisted paths only** — never `COPY .`. Currently allows `context/`, `issuer/`, `badges/`, `.well-known/`, `README.md`. |
 | `nginx/default.conf.template` | Per-extension MIME map (`application/ld+json` for `.jsonld`), exact-match for `/issuer`, cache headers, root landing page. `^~ /badges/` owns badge serving with `try_files $uri @render` — a miss proxies to `RENDER_UPSTREAM` (injected at container start). |
-| `scripts/ci/check-allowlist.sh` | Fails CI if any repo file outside the allowlist would end up served. `IGNORED_PREFIXES` covers tooling/build/docs/signing/archive/`service` paths that are explicitly **not** served. |
+| `scripts/ci/check-allowlist.sh` | Fails CI if any repo file outside the allowlist would end up served. `IGNORED_PREFIXES` covers tooling/build/docs/signing/`service` paths that are explicitly **not** served. |
 | `.github/workflows/ci.yml` | PR check — allowlist + docker build + smoke-test served Content-Types + nginx `@render` fallback e2e. |
 | `.github/workflows/deploy.yml` | Tag-triggered deploy (`v[0-9]*.*.*`) via Workload Identity Federation. Builds, pushes SHA + semver tags (never `:latest`), deploys to Cloud Run, verifies Content-Types on the live host. |
 | `DEPLOY.md` | Pointer to the deploy workflows. |
@@ -104,6 +104,7 @@ Operational runbooks live in the private `andamio-ops` repo, `runbooks/credentia
 | `docs/badge-registry.md` | **Normative.** The `badge_id` = `<course_id>.<slt_hash>` convention, where the three registry artifacts live, and 11 invariants — chiefly *the name is frozen, the picture is not* (I3/I4) and *registry membership gates signing, not rendering* (I8). Closes #11. |
 | `docs/mapping.md` | Field-by-field Andamio → OB 3.0 mapping, the URN convention, and `slt_hash` semantics. Cited by `docs/badge-registry.md` as current authority. Written during the OB 3.0 prototype; moved out of `archive/` by #117. |
 | `docs/credential-imagery.md` | The v1 design decision for the `badges/` directory: imagery is presentation, never identity. Moved out of `archive/` by #117. |
+| `docs/prerequisite-chaining.md` | The `andamio:requires` prerequisite extension: shape, semantics, PQ1–PQ6 defaults. |
 
 ## Signing package — `signing/`
 
@@ -120,40 +121,13 @@ Distinct from `issuer-service/`, which signs on demand per holder as a long-runn
 | `signing/class-artifacts/` | The 58 signed Class Achievement credentials, 1:1 with `badges/_registry.json`. |
 | `signing/transcripts/` | Verbatim KMS run captures. Every signing run must be transcribed; never rewritten. |
 | `signing/validation/` | External 1EdTech validator captures. |
+| `signing/verifiers/spruce/` | Independent Rust verifier (SpruceID `ssi`) for a signed credential: `run.sh <credential.json>`. |
 | `signing/expansion-pin.dep-test.ts` | Canonicalizes the committed signed artifacts and pins the RDF dataset hash. |
 | `signing/repo-root.test.ts` | Guards the repo-root arithmetic the package depends on after the move out of `spike/`. |
-
-## Archive — OB 3.0 prototype
-
-**History, superseded.** Validated the end-to-end mapping + signing pipeline against a real preprod Cardano credential. Nothing here runs; no CI job executes out of it. **Not** baked into the served image. Its two still-current design notes moved to `docs/mapping.md` and `docs/credential-imagery.md` (#117).
-
-| Path | Role |
-|---|---|
-| `archive/README.md` | Overview, stack choices, reference credential, reproducing locally. |
-| `archive/validation-results.md` | Narrative + raw results from each validator. |
-| `archive/open-questions.md` | 14 questions surfaced during the spike (Q3/Q4 resolved). |
-| `archive/CORNERS-CUT.md` | The 8 deliberate corners the prototype cut. |
-| `archive/prerequisite-chaining.md` | PQ1–PQ6 prerequisite-chain defaults. |
-| `archive/sample-credential.jsonld` | Canonical signed sample (deliverable). |
-| `archive/samples/` | Per-recipient samples (real preprod data), plus HTML renders + policy metadata. |
-| `archive/src/` | TS implementation: `mapper.ts`, `sign.ts` (VC-JWT), `sign-di.ts` (Data Integrity), `path-b.ts` (programmatic builder), `verify.ts`, `plutus.ts`, `keys.ts`, `credential.ts`, `validate.ts`, `inspect.ts`, `render.ts`, `build.ts`, `generate.ts`. |
-| `archive/package.json` + `archive/tsconfig.json` | Build config. |
-
-## Phase 0 pre-flight verifier spike
-
-Pre-flight verifier spike — confirms the target verifier set actually handles the production feature combination (did:web + DI `eddsa-rdfc-2022` + `BitstringStatusListEntry` suspension + `OnChainCredentialAnchor` evidence) before Phase 0 locks the set.
-
-| Path | Role |
-|---|---|
-| `archive/verifier-spike/README.md` | Test surface, throwaway did:web host, layout, run instructions. |
-| `archive/verifier-spike/src/` | Generate keys + did.json + status list + credential, sign, self-loopback verify. |
-| `archive/verifier-spike/publish/` | Files pushed to the throwaway GitHub Pages host (`workshop-maybe/credential-badges-verifier-spike`). |
-| `archive/verifier-spike/results/SUMMARY.md` | Phase 0 viability decision. 1EdTech green; spruce + walt-id blocked on local toolchain install. **Verifier set preliminarily viable; no replacement needed.** |
-| `archive/verifier-spike/results/onedtech.md` | Per-verifier capture for 1EdTech. |
 
 ## Conventions
 
 - **Allowlist or it doesn't ship.** To serve a new path, add an explicit `COPY` line in `Dockerfile`, the matching entry in `scripts/ci/check-allowlist.sh`, **and** a `!`-re-include in `.dockerignore` (its `*` base excludes everything, including dot-dirs like `.well-known/`). All must change together; CI enforces the allowlist, and trust-critical served paths are CODEOWNERS-gated.
 - **Versioned `vN.jsonld` files are immutable once published.** Fix typos by shipping a new version. Image tags are immutable; re-pushing an existing image tag is rejected.
 - **No `:latest`, no branch deploy, no `workflow_dispatch` deploy.** Only `git tag vX.Y.Z && git push origin vX.Y.Z` deploys.
-- **Signing code and history are committed but not served.** `docs/`, `signing/`, `archive/`, and tooling are in `IGNORED_PREFIXES` — they live in the repo for transparency and history but never ship in the Docker image. `signing/` is production; `archive/` is history.
+- **Signing code and history are committed but not served.** `docs/`, `signing/`, and tooling are in `IGNORED_PREFIXES` — they live in the repo for transparency and history but never ship in the Docker image. `signing/` is production; `archive/` is history.

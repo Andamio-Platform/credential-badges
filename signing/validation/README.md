@@ -1,9 +1,8 @@
 # Class-artifact validation — 1EdTech OB30Inspector
 
 Evidence that the **Class Achievement** shape is accepted by the OB 3.0
-reference validator. Same verifier and pass criterion as the Phase 0 holder
-credential (`archive/verifier-spike/results/onedtech.md`): **VALID with 0 errors
-AND 0 warnings**, not merely "no errors".
+reference validator. Same verifier and pass criterion as the holder credential:
+**VALID with 0 errors AND 0 warnings**, not merely "no errors".
 
 **Verifier:** 1EdTech Member Validator, `OB30Inspector`, at `verifybadge.org`
 **Date:** 2026-07-28
@@ -90,5 +89,4 @@ make.
 ## Related
 
 - Procedure: the class-artifact-signing runbook, in the private `andamio-ops` repo
-- Phase 0 holder-credential evidence: [`../../archive/verifier-spike/results/onedtech.md`](../../archive/verifier-spike/results/onedtech.md)
 - Builder: [`../class-credential.ts`](../class-credential.ts)

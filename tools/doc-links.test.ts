@@ -1,8 +1,7 @@
 // DOC-LINK INVARIANT — every relative link in a live doc resolves.
 //
-// This repo navigates by cross-reference: MOC.md maps the components, the
-// runbooks link to the evidence they depend on, and docs/solutions/ entries
-// cite the code that burned someone. A dead link in any of those costs a
+// This repo navigates by cross-reference: READMEs and docs link to the code
+// and evidence they depend on. A dead link in any of those costs a
 // reader time at exactly the moment they were told where to go — and during
 // a key-compromise response, that reader is working under pressure.
 //
@@ -12,7 +11,7 @@
 //
 // THE EXCLUSION LIST IS THE POINT
 //
-// Transcripts, validator captures, and the archived prototype deliberately
+// Transcripts and validator captures deliberately
 // keep links to paths that have since moved. They are records of what was
 // true when written, not instructions about where things are now — and
 // rewriting a KMS transcript would falsify the attribution chain for signing
@@ -37,7 +36,6 @@ const REPO = path.resolve(HERE, "..");
 
 /** Records, not instructions. See the header — this list is a claim. */
 const RECORD_PREFIXES = [
-  "archive/", // the retired prototype and its evidence
   "signing/transcripts/", // verbatim KMS run captures
   "signing/validation/", // raw external-validator captures
   "tools/transcripts/", // verbatim run captures

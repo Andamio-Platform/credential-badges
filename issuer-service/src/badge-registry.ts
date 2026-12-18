@@ -51,8 +51,3 @@ export function lookupBadge(
   if (registry === null) registry = loadRegistry(file);
   return registry.get(`${courseId}.${sltHash}`) ?? null;
 }
-
-/** Test seam: reset the memoized registry. */
-export function resetRegistryCache(): void {
-  registry = null;
-}

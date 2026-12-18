@@ -160,7 +160,7 @@ Procedure: the class-artifact-signing runbook, in the private `andamio-ops` repo
 
 - **Repo map for new contributors:** [`MOC.md`](MOC.md)
 - **Deploy workflows:** [`DEPLOY.md`](DEPLOY.md)
-- **Original spike (validated end-to-end):** [`archive/README.md`](archive/README.md)
-- **Phase 0 pre-flight verifier evidence:** [`archive/verifier-spike/results/SUMMARY.md`](archive/verifier-spike/results/SUMMARY.md)
+- **Original spike (validated end-to-end):** [`archive/README.md`](https://github.com/Andamio-Platform/credential-badges/blob/60d39c29f05ed65579895aa8b2bf9d328b4d4c00/archive/README.md)
+- **Phase 0 pre-flight verifier evidence:** [`archive/verifier-spike/results/SUMMARY.md`](https://github.com/Andamio-Platform/credential-badges/blob/60d39c29f05ed65579895aa8b2bf9d328b4d4c00/archive/verifier-spike/results/SUMMARY.md)
 - **Issuer service (the signing oracle):** [`issuer-service/README.md`](issuer-service/README.md)
 - **Open GitHub Issues:** #4, #6, #7, #8, #11 (multi-issuer + design), #36 (event-triggered generate-on-earn), #87 (signing-key lifecycle)

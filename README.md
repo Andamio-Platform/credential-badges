@@ -142,7 +142,7 @@ Credential badges are free and open source, and contributions are welcome. Start
 
 ## Background
 
-These extension terms came out of the Andamio Open Badges 3.0 spike (April–May 2026). That prototype is committed at [`archive/`](archive/README.md) as history; the production signing path it became lives at [`signing/`](signing/README.md).
+These extension terms came out of the Andamio Open Badges 3.0 spike (April–May 2026).; the production signing path it became lives at [`signing/`](signing/README.md).
 
 ## License
 

@@ -9,7 +9,7 @@
 # GitHub opens them for every ecosystem it detects, and the limit doesn't apply
 # to them. The entries stay so the policy is written down where someone would
 # turn version updates back on. One npm entry per reported directory (DIRS in
-# outdated-report.yml); archive/ is not reported.
+# outdated-report.yml).
 # =============================================================================
 version: 2
 updates:

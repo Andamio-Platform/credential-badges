@@ -81,8 +81,7 @@ jobs:
       # The probe goes through the PUBLIC host, not the run.app URL: the static
       # host is render's only public path, and run.app does not answer the
       # runner. NO external /healthz probe either: Google's frontend intercepts
-      # that literal path (vrender-0.1.2, #66). See
-      # docs/solutions/conventions/cloud-run-deploy-verification-probes.md.
+      # that literal path.
       #
       # Every live badge is baked into the static image, so a real badge name
       # is served from the static host's disk and never reaches render. The

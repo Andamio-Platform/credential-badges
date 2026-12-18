@@ -28,7 +28,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       TITLE: Weekly dependency report
-      # The active packages; archive/ is not reported. Keep in step with the
+      # The active packages. Keep in step with the
       # npm entries in dependabot.yml.
       DIRS: . issuer-service imaging signing tools web-component scripts/verify-live
     steps:

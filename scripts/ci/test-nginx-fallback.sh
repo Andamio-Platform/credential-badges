@@ -94,8 +94,7 @@ check() { # description, condition-already-evaluated ($1 desc, $2 ok/empty)
 # and exited 141, and `set -o pipefail` (above) promoted that to the
 # pipeline's status, so `-e` aborted with a spurious "grep: write error:
 # Broken pipe" / exit 2 on an unrelated PR. Timing-dependent, so it passed
-# far more often than it failed. See
-# docs/solutions/workflow-issues/piping-into-head-fails-under-pipefail.md
+# far more often than it failed.
 baked=""
 for f in badges/*.svg; do
   [ "${f##*/}" = "_placeholder.svg" ] && continue

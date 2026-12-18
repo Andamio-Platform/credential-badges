@@ -78,8 +78,7 @@ function assertContextDefinesTerms(context: any): void {
   // courseOwner / assessor are @id-typed (URN references, expanded as IRIs);
   // the four flat anchor terms are the evidence field names,
   // registered top-level so the flat evidence entry expands with no dropped
-  // terms. Same shapes the rung-1 throwaway context proved against spruce +
-  // 1EdTech (archive/verifier-spike/publish/context/v0.jsonld).
+  // terms.
   assert.deepEqual(c["courseOwner"], { "@id": "andamio:courseOwner", "@type": "@id" });
   assert.deepEqual(c["assessor"], { "@id": "andamio:assessor", "@type": "@id" });
   assert.equal(c["network"], "andamio:network");
