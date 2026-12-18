@@ -4,8 +4,7 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   {
-    // archive/ is the retired OB 3.0 spike, kept for reference; it is not linted or type-checked.
-    ignores: ["archive/**", "**/node_modules/"],
+    ignores: ["**/node_modules/"],
   },
   js.configs.recommended,
   tseslint.configs.recommended,

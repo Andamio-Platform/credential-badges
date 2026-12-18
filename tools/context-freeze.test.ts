@@ -5,7 +5,7 @@
 // indefinitely (app-level JSON-LD document caches ignore HTTP max-age). An
 // in-place edit therefore makes correctly signed credentials fail verification
 // deterministically at caching verifiers — that is the 2026-07-21 v0 mutation
-// incident (see docs/solutions/conventions/never-mutate-published-jsonld-context.md).
+// incident.
 // This test turns that convention into an enforced invariant: any PR that
 // changes the bytes of a published context version goes RED here.
 //

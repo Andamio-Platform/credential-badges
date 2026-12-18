@@ -1,10 +1,8 @@
-// Rung 6 · Mapper: on-chain anchor -> unsigned OB3 AchievementCredential.
+// Mapper: on-chain anchor -> unsigned OB3 AchievementCredential.
 //
 // Shape follows attestation-host framing (Andamio attests that a multi-party
-// process completed on-chain; it is not the substantive authority) and
-// the rung-1 verifier-spike sample that passed spruce + 1EdTech + loopback,
-// adapted to the PRODUCTION context actually live at
-// https://credentials.andamio.io/context/v1.jsonld. Every term in this document
+// process completed on-chain; it is not the substantive authority), against the
+// production context live at https://credentials.andamio.io/context/v1.jsonld. Every term in this document
 // is defined by the three referenced contexts, so eddsa-rdfc-2022 (RDFC-1.0
 // over expanded RDF) canonicalizes it with no dropped terms — a third-party
 // verifier expanding against the live context reproduces the exact signed

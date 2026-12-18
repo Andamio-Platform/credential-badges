@@ -1,8 +1,8 @@
 # Prerequisite Chaining — An Andamio Extension to OB 3.0
 
-**Status:** v1 design ratified 2026-04-23. Sample artifacts in `samples/` use this shape against real Andamio mainnet policies.
+**Status:** v1 design ratified 2026-04-23. Sample artifacts in [`samples/`](https://github.com/Andamio-Platform/credential-badges/tree/60d39c29f05ed65579895aa8b2bf9d328b4d4c00/archive/samples/) use this shape against real Andamio mainnet policies.
 **Date:** 2026-04-20 (initial), 2026-04-23 (v1 ratified, samples landed)
-**Companion to:** `open-questions.md` (Q4 — unaliased `andamio:` context), `../docs/mapping.md`, `README.md`, `samples/README.md`
+**Companion to:** [`mapping.md`](mapping.md); the spike's [`open-questions.md`](https://github.com/Andamio-Platform/credential-badges/blob/60d39c29f05ed65579895aa8b2bf9d328b4d4c00/archive/open-questions.md) (Q4 — unaliased `andamio:` context) and [`samples/`](https://github.com/Andamio-Platform/credential-badges/tree/60d39c29f05ed65579895aa8b2bf9d328b4d4c00/archive/samples) are archived
 
 ---
 
@@ -51,7 +51,7 @@ A verifier who knows the Andamio extension + has chain access can **independentl
 
 ## Proposed Extension Shape
 
-Add a namespaced property under the `andamio` JSON-LD context (which is already flagged for publication in `open-questions.md` Q4):
+Add a namespaced property under the `andamio` JSON-LD context (which is already flagged for publication in [`open-questions.md`](https://github.com/Andamio-Platform/credential-badges/blob/60d39c29f05ed65579895aa8b2bf9d328b4d4c00/archive/open-questions.md) Q4):
 
 ```json
 "andamio:requires": [
@@ -64,7 +64,7 @@ Add a namespaced property under the `andamio` JSON-LD context (which is already 
 ]
 ```
 
-> **Credential identity** (ratified 2026-04-23): every Andamio credential has the three-part identity `{local_state_type}:{policyId}:{completionHash}`. Prereqs are referenced by the full three-part URN so the check is version-precise: a revised course with a new `completionHash` is a distinguishable prereq. Mainnet URNs are production-implicit (omit network); preprod URNs are test-explicit. See `../docs/mapping.md` for the full convention.
+> **Credential identity** (ratified 2026-04-23): every Andamio credential has the three-part identity `{local_state_type}:{policyId}:{completionHash}`. Prereqs are referenced by the full three-part URN so the check is version-precise: a revised course with a new `completionHash` is a distinguishable prereq. Mainnet URNs are production-implicit (omit network); preprod URNs are test-explicit. See [`mapping.md`](mapping.md) for the full convention.
 
 ### Property semantics
 
@@ -100,7 +100,7 @@ Flat array (implicit `allOf` per PQ2 v1) handles every case by enumerating requi
 ]
 ```
 
-**Case 4 — course → project** (shown in `samples/sustain-and-maintain-gimbalabs-james-real.jsonld`):
+**Case 4 — course → project** (shown in [`samples/sustain-and-maintain-gimbalabs-james-real.jsonld`](https://github.com/Andamio-Platform/credential-badges/blob/60d39c29f05ed65579895aa8b2bf9d328b4d4c00/archive/samples/sustain-and-maintain-gimbalabs-james-real.jsonld)):
 ```json
 "andamio:requires": [
   { "achievementId": "urn:andamio:course:3ed1bca6...:ac35904d...", ... }
@@ -181,7 +181,7 @@ The extension lives under the `andamio:` namespace and is invisible to non-Andam
 
 ## v1 Ratification (2026-04-23)
 
-For the v1 shape used in `samples/`, the open questions resolve as:
+For the v1 shape used in [`samples/`](https://github.com/Andamio-Platform/credential-badges/tree/60d39c29f05ed65579895aa8b2bf9d328b4d4c00/archive/samples/), the open questions resolve as:
 
 - **PQ1 (revocation)**: snapshot semantics — a credential remains valid even if its prereq is later revoked. Verifier hook can opt into stricter behavior.
 - **PQ2 (multiplicity)**: implicit `allOf` only. Structured `anyOf` / `allOf` blocks deferred to v2.
@@ -192,7 +192,7 @@ For the v1 shape used in `samples/`, the open questions resolve as:
 
 ## Recommended Next Steps
 
-1. ✅ **Prototype in the spike** — done 2026-04-23. See `samples/sustain-and-maintain-gimbalabs.jsonld` and `samples/cardano-xp-project.jsonld`.
+1. ✅ **Prototype in the spike** — done 2026-04-23. See [`samples/sustain-and-maintain-gimbalabs.jsonld`](https://github.com/Andamio-Platform/credential-badges/blob/60d39c29f05ed65579895aa8b2bf9d328b4d4c00/archive/samples/sustain-and-maintain-gimbalabs.jsonld) and [`samples/cardano-xp-project.jsonld`](https://github.com/Andamio-Platform/credential-badges/blob/60d39c29f05ed65579895aa8b2bf9d328b4d4c00/archive/samples/cardano-xp-project.jsonld).
 2. **Flag in the Phase 2 team review** (Gate 0 in the one-pager).
 3. **Sanity-check with a prospect** — does this resonate as a differentiator in an enterprise sales conversation? Worth one call with a Tier 1 prospect.
 4. **Consolidate with Q4** — publishing the `andamio` JSON-LD context is the shared blocker. When Q4 is scheduled, include `requires`, `enforcement`, `policyReference`, and `rationale` in the initial context definition.
@@ -202,8 +202,8 @@ For the v1 shape used in `samples/`, the open questions resolve as:
 
 ## Related
 
-- `open-questions.md` Q4 — `andamio:onChainAnchor` context publishing (shared dependency)
-- `open-questions.md` Q9 — credential burns / revocation (interacts with PQ1)
-- `open-questions.md` Q14 — Cardano XP interop (XP is a natural prereq source: "held 100 XP" → unlocks a course)
-- `../docs/mapping.md` — where the new property would slot into the document shape
+- [`open-questions.md`](https://github.com/Andamio-Platform/credential-badges/blob/60d39c29f05ed65579895aa8b2bf9d328b4d4c00/archive/open-questions.md) Q4 — `andamio:onChainAnchor` context publishing (shared dependency)
+- [`open-questions.md`](https://github.com/Andamio-Platform/credential-badges/blob/60d39c29f05ed65579895aa8b2bf9d328b4d4c00/archive/open-questions.md) Q9 — credential burns / revocation (interacts with PQ1)
+- [`open-questions.md`](https://github.com/Andamio-Platform/credential-badges/blob/60d39c29f05ed65579895aa8b2bf9d328b4d4c00/archive/open-questions.md) Q14 — Cardano XP interop (XP is a natural prereq source: "held 100 XP" → unlocks a course)
+- [`mapping.md`](mapping.md) — where the new property would slot into the document shape
 - `README.md` — update to mention prerequisite chaining once we've decided to ship

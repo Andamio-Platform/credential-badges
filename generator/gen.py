@@ -95,13 +95,6 @@ def ring_ticks(R, hexstr, color, hair):
                 dim.append(f'<line x1="{CX+r0*c:.2f}" y1="{CY+r0*s:.2f}" x2="{CX+r1*c:.2f}" y2="{CY+r1*s:.2f}" stroke="{hair}" stroke-width="2" stroke-linecap="round" opacity="0.6"/>')
     return lit,dim
 
-def quad_labels(R, color):
-    out=[]
-    for bi,deg in [(0,-90),(8,0),(16,90),(24,180)]:
-        a=math.radians(deg); rr=R+16
-        out.append(f'<text class="mono" x="{CX+rr*math.cos(a):.1f}" y="{CY+rr*math.sin(a)+4:.1f}" text-anchor="middle" font-size="12" fill="{color}" opacity="0.5">{bi:02d}</text>')
-    return "".join(out)
-
 def credential_json(P, *, course_title, module_title, course_id, slt_hash, network):
     return json.dumps({
         "@context":["https://www.w3.org/ns/credentials/v2",
@@ -121,12 +114,6 @@ def credential_json(P, *, course_title, module_title, course_id, slt_hash, netwo
 def esc(s):
     return (str(s).replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")
             .replace('"',"&quot;").replace("'","&#39;"))
-
-def fit_title(text, base, maxw=384.0, factor=0.56, floor=16):
-    """Shrink a title's font-size so it fits maxw px; never grows past base.
-    Short titles keep `base` (canonical renders unchanged)."""
-    n=max(len(text),1)
-    return max(min(base, int(maxw/(factor*n))), floor)
 
 def _wrap2(text):
     """Split into at most 2 lines, breaking at the space nearest the middle."""

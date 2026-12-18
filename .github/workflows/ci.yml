@@ -95,7 +95,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: "Generator tests — hermetic, stdlib-only (no pip install): render parity (build output byte-identical to committed badges/; baked badges compared modulo the signed credential block, which tools/bake-signed-vc.test.ts owns), render title/palette rules, and the offline api_client suite. These previously ran nowhere in CI, which let a real parity break land green (docs/solutions/workflow-issues/unwired-test-suites-silently-rot.md)."
+      - name: "Generator tests — hermetic, stdlib-only (no pip install): render parity (build output byte-identical to committed badges/; baked badges compared modulo the signed credential block, which tools/bake-signed-vc.test.ts owns), render title/palette rules, and the offline api_client suite."
         run: bash scripts/ci/generator-tests.sh
       - name: "Designer preview faces are byte-identical to the badge faces — `make designer-fonts` regenerates public/styles/badge_fonts.css; a drift means the /design/ preview no longer shows the fonts badges render with. cmp pins them equal."
         run: cmp generator/fonts.css public/styles/badge_fonts.css
@@ -329,9 +329,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      # Stdlib only, on the same Python minor as service/Dockerfile. These
-      # suites ran nowhere before
-      # (docs/solutions/workflow-issues/unwired-test-suites-silently-rot.md).
+      # Stdlib only, on the same Python minor as service/Dockerfile.
       - name: Render-service tests
         run: bash scripts/ci/service-tests.sh
 
@@ -351,7 +349,7 @@ jobs:
           npm ci --prefix imaging
           npm ci --prefix issuer-service
           npm ci --prefix signing
-      - name: "Type check every TypeScript package (tsc --noEmit). archive/ is retired and excluded."
+      - name: "Type check every TypeScript package (tsc --noEmit)."
         run: npm run typecheck
 
   lint:
@@ -365,5 +363,5 @@ jobs:
           cache: npm
       - name: Install the root tooling (typescript, eslint)
         run: npm ci
-      - name: "Lint every TypeScript and JavaScript package (ESLint, typescript-eslint). archive/ is retired and excluded."
+      - name: "Lint every TypeScript and JavaScript package (ESLint, typescript-eslint)."
         run: npm run lint

@@ -18,8 +18,7 @@
 //
 // Provenance: written 2026-07-22 as a ground-truth stand-in for the 13th
 // verifybadge.org probe while that validator held a stale copy of the mutated
-// v0 context (see docs/solutions/conventions/never-mutate-published-jsonld-
-// context.md). That incident closed; the live check outlived it.
+// v0 context. That incident closed; the live check outlived it.
 //
 // Usage:
 //   node verify-live.mjs                          # the default badge

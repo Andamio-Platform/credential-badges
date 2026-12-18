@@ -1,28 +1,24 @@
-//! Minimal spruceid/ssi verifier for the Phase 0 pre-flight sample.
+//! Independent verifier for signed Andamio credentials, built on spruceid/ssi.
 //!
-//! Verifies the Data Integrity `eddsa-rdfc-2022` proof and `did:web` resolution
-//! on the constructed OB 3.0 credential. Closes the second of three independent
-//! verifiers in the Phase 0 gate — issue #15.
+//! Checks the Data Integrity `eddsa-rdfc-2022` proof, resolving the issuer's
+//! `did:web` live. The signing path in this repo uses a different JSON-LD stack,
+//! so agreement between the two is the point of running it.
 //!
-//! Pinned against the `ssi` crate v0.16 (see Cargo.toml). Per plan KTD5 this
-//! binary is a THIN ADAPTER: the decode + `verify` calls below are the only
-//! pieces coupled to the crate's verification API. If a pinned minor version
-//! relocates those entrypoints, adjust only them — nothing else here changes.
+//! The `ssi` crate is pinned to 0.16 (Cargo.toml). Only the decode and `verify`
+//! calls below touch its verification API; a version bump that moves them
+//! should change nothing else here.
 //!
-//! ssi 0.16.0 API notes (verified against the crate source):
+//! ssi 0.16 API notes:
 //!   - VC verification lives behind `DataIntegrity<C, AnySuite>` decoded via
 //!     `ssi::claims::data_integrity::from_json_str`, then `.verify(&params)`.
-//!   - The sample is VCDM **v2** (`credentials/v2` context, `validFrom`), so it
-//!     decodes into `ssi::claims::vc::v2::JsonCredential` — NOT the v1 helper
-//!     `vc::v1::data_integrity::any_credential_from_json_str`, whose v1 credential
-//!     type requires `issuanceDate` and would reject a v2 credential.
-//!   - `AnyDidMethod` is the did:web-capable resolver (in `ssi::dids`, not the
-//!     prelude glob); `AnySuite` selects `eddsa-rdfc-2022` from the proof's
-//!     `cryptosuite` field.
+//!   - Credentials are VCDM **v2** (`credentials/v2` context, `validFrom`), so
+//!     they decode into `ssi::claims::vc::v2::JsonCredential`. The v1 helper
+//!     requires `issuanceDate` and rejects a v2 credential.
+//!   - `AnyDidMethod` (in `ssi::dids`, not the prelude) resolves did:web;
+//!     `AnySuite` picks `eddsa-rdfc-2022` from the proof's `cryptosuite`.
 //!
-//! Usage:   cargo run -- ../../publish/credential.jsonld
-//! Exit:    0 only on zero errors AND zero warnings; non-zero on any finding
-//!          (matches the pass bar the 1EdTech public validator already cleared).
+//! Usage:   ./run.sh <credential.json>
+//! Exit:    0 only on a valid proof; non-zero on any finding.
 
 use ssi::claims::data_integrity::{from_json_str, AnySuite, DataIntegrity};
 use ssi::claims::vc::v2::JsonCredential;
@@ -33,24 +29,16 @@ use std::collections::HashMap;
 use std::process::ExitCode;
 
 // eddsa-rdfc-2022 canonicalizes the credential to RDF, which requires expanding
-// every `@context`. ssi's bundled StaticLoader carries the W3C contexts
-// (credentials/v2, security suites) but NOT these two, so we preload them.
-// Vendored (not fetched) so context loading is reproducible and offline; the
-// only network the runner needs is did:web issuer resolution (host must be live).
+// every `@context`. ssi's bundled StaticLoader carries the W3C contexts but not
+// the OB 3.0 or Andamio ones, so they are preloaded: offline and reproducible.
+// The Andamio contexts are read from the repo's committed copies, which are the
+// bytes credentials.andamio.io serves.
 const OB3_CONTEXT_URL: &str = "https://purl.imsglobal.org/spec/ob/v3p0/context-3.0.3.json";
 const OB3_CONTEXT_JSON: &str = include_str!("../contexts/ob-v3p0-context-3.0.3.json");
-const SPIKE_CONTEXT_URL: &str =
-    "https://workshop-maybe.github.io/credential-badges-verifier-spike/context/v0.jsonld";
-// Single source of truth: the git-tracked custom context under publish/.
-const SPIKE_CONTEXT_JSON: &str = include_str!("../../../publish/context/v0.jsonld");
-// Rung 6: the PRODUCTION Andamio context, vendored from the repo's committed
-// context/v0.jsonld (identical bytes to what credentials.andamio.io serves —
-// the signer spike's document loader enforces that equality before signing).
 const PROD_CONTEXT_URL: &str = "https://credentials.andamio.io/context/v0.jsonld";
-const PROD_CONTEXT_JSON: &str = include_str!("../../../../../context/v0.jsonld");
-// The frozen v1 production context (#64), which current artifacts reference.
+const PROD_CONTEXT_JSON: &str = include_str!("../../../../context/v0.jsonld");
 const PROD_V1_CONTEXT_URL: &str = "https://credentials.andamio.io/context/v1.jsonld";
-const PROD_V1_CONTEXT_JSON: &str = include_str!("../../../../../context/v1.jsonld");
+const PROD_V1_CONTEXT_JSON: &str = include_str!("../../../../context/v1.jsonld");
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -84,7 +72,6 @@ async fn main() -> ExitCode {
     // Preload the contexts ssi's StaticLoader does not bundle.
     let mut ctx_map = HashMap::new();
     ctx_map.insert(OB3_CONTEXT_URL.to_string(), OB3_CONTEXT_JSON.to_string());
-    ctx_map.insert(SPIKE_CONTEXT_URL.to_string(), SPIKE_CONTEXT_JSON.to_string());
     ctx_map.insert(PROD_CONTEXT_URL.to_string(), PROD_CONTEXT_JSON.to_string());
     ctx_map.insert(PROD_V1_CONTEXT_URL.to_string(), PROD_V1_CONTEXT_JSON.to_string());
     let loader = match ContextLoader::default().with_context_map_from(ctx_map) {
@@ -95,13 +82,13 @@ async fn main() -> ExitCode {
         }
     };
 
-    // did:web resolver. Path-form DIDs resolve as `<domain>/<path>/did.json`
-    // (the throwaway host is did:web:workshop-maybe.github.io:credential-badges-verifier-spike).
+    // did:web resolver: did:web:credentials.andamio.io resolves to
+    // https://credentials.andamio.io/.well-known/did.json.
     let params =
         VerificationParameters::from_resolver(AnyDidMethod::default().into_vm_resolver::<AnyMethod>())
             .with_json_ld_loader(loader);
 
-    // --- adapter point (plan KTD5) ---------------------------------------
+    // --- ssi verification API ----------------------------------------------
     // `verify` returns Ok(Ok(())) on a clean pass, Ok(Err(_)) when the proof
     // is present but invalid, and Err(_) when verification could not run.
     // `warnings=0` is hardcoded below because ssi DI verification is binary

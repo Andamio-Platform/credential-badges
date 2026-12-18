@@ -80,12 +80,12 @@
 /nginx/default.conf.template   @workshop-maybe @adrian1-dot
 /scripts/ci/check-allowlist.sh @workshop-maybe @adrian1-dot
 
-# Alias safety gate. Aliases are untrusted on-chain data written
-# into SVG, a format browsers execute — the live holder set contains an XSS
-# payload. This allowlist is the only control between that input and a
-# generated artifact, so widening its charset gets a deliberate review.
-/scripts/alias_gate.py            @workshop-maybe @adrian1-dot
-/scripts/tests/test_alias_gate.py @workshop-maybe @adrian1-dot
+# Alias allowlist. Aliases are untrusted on-chain data — the live holder set
+# contains an XSS payload — and the issuer interpolates them into upstream URL
+# paths. ALIAS_RE in server.ts refuses anything outside [A-Za-z0-9_-]{1,64}
+# before any chain call; the nginx holder route above and badges/_holder.js
+# repeat the same charset. Widening it gets a deliberate review.
+/issuer-service/src/server.ts @workshop-maybe @adrian1-dot
 
 # The liveness guard for this file. GitHub never warns about a pattern that
 # matches nothing, so a path move can silently retire any gate above — the

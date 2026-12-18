@@ -8,9 +8,8 @@
 // validator says VALID" are different claims, and only the second is worth
 // signing 57 more artifacts on.
 //
-// Endpoint and invocation are inherited from the Phase 0 verifier spike, which
-// reached VALID 13/13 on the holder credential:
-//   archive/verifier-spike/results/onedtech.md
+// Endpoint and invocation are the ones that reached VALID 13/13 on the holder
+// credential.
 //
 // Takes a LOCAL FILE and uploads it — no hosting required. The Phase 0 spike
 // used the URI form (`/api/validateuri`), which meant publishing the credential
@@ -120,8 +119,7 @@ async function main() {
     console.log("   This artifact may be baked. A batch may be signed only after one of its artifacts passes here.");
   } else {
     console.log("\n❌ NOT a clean pass. Do NOT bake this artifact or batch-sign.");
-    console.log("   Read the full response above; the Phase 0 pass criterion is 0 errors AND 0 warnings");
-    console.log("   (archive/verifier-spike/results/onedtech.md).");
+    console.log("   Read the full response above; the pass criterion is 0 errors AND 0 warnings.");
     process.exit(1);
   }
 }

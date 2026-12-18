@@ -12,6 +12,7 @@ python3 generator/tests/test_fetch.py
 python3 generator/tests/test_reconcile.py
 python3 generator/tests/test_placeholder.py
 python3 generator/tests/test_og.py
+python3 generator/tests/test_canon.py
 python3 generator/tests/test_page.py
 python3 generator/tests/test_explainers.py
 python3 generator/tests/test_holder.py
@@ -21,5 +22,4 @@ python3 generator/tests/test_baked_signatures.py
 python3 generator/art.py --check
 python3 generator/tests/test_style.py
 python3 generator/style.py --check
-python3 scripts/tests/test_alias_gate.py
 python3 scripts/tests/test_cache_admin.py
