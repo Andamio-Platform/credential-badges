@@ -159,8 +159,68 @@ def build(target, accept_new_hashes=False):
     return total
 
 
+# The rasterizer cannot read a variable font's weight or a font with no name
+# table (credential-badges#156), so it gets static, named faces of its own.
+# fonts.css is inlined in published artifacts and must not change.
+RASTER_DIR = os.path.join(HERE, "..", "imaging", "fonts")
+RASTER_FACES = [("Archivo", 600), ("Archivo", 800), ("Spline Sans Mono", 400)]
+# Copyright, trademark, licence text and licence URL: kept from the source font.
+LICENCE_NAMES = (0, 7, 13, 14)
+
+
+def _raw(css_url, family):
+    """One family's latin woff2. Where the target has a lock file, this is the
+    pinned file at its recorded URL, so the static faces match the committed ones
+    even after upstream moves on."""
+    for url, _css, lock in TARGETS.values():
+        path = os.path.join(HERE, lock)
+        if url != css_url or not os.path.exists(path):
+            continue
+        pin = json.load(open(path))["families"][family]
+        raw = fetch(pin["source"])
+        got = hashlib.sha256(raw).hexdigest()
+        if got != pin["sha256"]:
+            raise SystemExit(f"INTEGRITY MISMATCH for {family}: pinned {pin['sha256']}, fetched {got}")
+        return raw
+    return fetch(latin_woff2_urls(css_url)[family])
+
+
+def build_raster():
+    from fontTools.ttLib.tables._n_a_m_e import table__n_a_m_e
+    from fontTools.varLib import instancer
+    os.makedirs(RASTER_DIR, exist_ok=True)
+    for family, weight in RASTER_FACES:
+        tmp = os.path.join(HERE, "_raster.woff2")
+        open(tmp, "wb").write(_raw(CSS_URL, family))
+        font = TTFont(tmp)
+        os.remove(tmp)
+        font.flavor = None
+        licence = {n: font["name"].getDebugName(n) for n in LICENCE_NAMES}
+        axes = {a.axisTag: a.defaultValue for a in font["fvar"].axes}
+        axes["wght"] = weight
+        font = instancer.instantiateVariableFont(font, axes)
+        opts = subset.Options()
+        opts.notdef_outline = True
+        ss = subset.Subsetter(options=opts)
+        ss.populate(unicodes=UNICODES)
+        ss.subset(font)
+        font["OS/2"].usWeightClass = weight
+        font["name"] = names = table__n_a_m_e()
+        names.names = []
+        full = f"{family} {weight}"
+        for nid, text in ((1, full), (2, "Regular"), (4, full), (6, full.replace(" ", "")),
+                          (16, family), (17, str(weight)), *licence.items()):
+            if text:
+                names.setName(text, nid, 3, 1, 0x409)
+        out = os.path.join(RASTER_DIR, f"{family.replace(' ', '')}-{weight}.ttf")
+        font.save(out)
+        print(f"wrote imaging/fonts/{os.path.basename(out)} ({os.path.getsize(out) // 1024} KB)")
+
+
 def main():
     args = sys.argv[1:]
+    if args == ["raster"]:
+        return build_raster()
     accept = "--accept-new-hashes" in args
     args = [a for a in args if not a.startswith("--")]
     target = args[0] if args else "page"
