@@ -131,8 +131,7 @@ mapper does.) Therefore a published `badge_id`:
 - is never deleted,
 - is never repointed to a different credential.
 
-This is the same rule as the context-version freeze
-(`docs/solutions/conventions/never-mutate-published-jsonld-context.md`), one
+This is the same rule as the freeze on published JSON-LD contexts, one
 level up: there the **bytes** are frozen, here the **id → credential mapping**
 is frozen. See I4 for why the bytes are not.
 
@@ -292,8 +291,6 @@ Two known extensions, neither built:
 
 - [`README.md`](../README.md) — "How badges resolve" (static-first + render fallback)
 - [`generator/README.md`](../generator/README.md) — the generation pipeline
-- [`MOC.md`](../MOC.md) — repo map
 - [`docs/cache.md`](cache.md) — render-cache TTLs, orphan guard, `cache-admin`
 - [`credential-imagery.md`](credential-imagery.md) — the v1 imagery design decision
 - [`mapping.md`](mapping.md) — the full Andamio → OB 3.0 field mapping and the URN convention
-- [`docs/solutions/conventions/never-mutate-published-jsonld-context.md`](solutions/conventions/never-mutate-published-jsonld-context.md) — the sibling freeze rule for published contexts
