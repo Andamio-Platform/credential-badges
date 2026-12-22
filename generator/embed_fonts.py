@@ -17,6 +17,7 @@ Requires fonttools + brotli (a venv is fine):
 """
 import base64
 import hashlib
+import io
 import json
 import os
 import re
@@ -163,26 +164,27 @@ def build(target, accept_new_hashes=False):
 # table (credential-badges#156), so it gets static, named faces of its own.
 # fonts.css is inlined in published artifacts and must not change.
 RASTER_DIR = os.path.join(HERE, "..", "imaging", "fonts")
+RASTER_LOCK = "raster_fonts.lock.json"
 RASTER_FACES = [("Archivo", 600), ("Archivo", 800), ("Spline Sans Mono", 400)]
 # Copyright, trademark, licence text and licence URL: kept from the source font.
 LICENCE_NAMES = (0, 7, 13, 14)
 
 
-def _raw(css_url, family):
-    """One family's latin woff2. Where the target has a lock file, this is the
-    pinned file at its recorded URL, so the static faces match the committed ones
-    even after upstream moves on."""
-    for url, _css, lock in TARGETS.values():
-        path = os.path.join(HERE, lock)
-        if url != css_url or not os.path.exists(path):
-            continue
-        pin = json.load(open(path))["families"][family]
-        raw = fetch(pin["source"])
-        got = hashlib.sha256(raw).hexdigest()
-        if got != pin["sha256"]:
-            raise SystemExit(f"INTEGRITY MISMATCH for {family}: pinned {pin['sha256']}, fetched {got}")
-        return raw
-    return fetch(latin_woff2_urls(css_url)[family])
+def _raw(family):
+    """One family's latin woff2, fetched from the URL pinned in RASTER_LOCK and
+    checked against its sha256. There is no unpinned fallback: to move to a newer
+    upstream font, edit the lock file."""
+    path = os.path.join(HERE, RASTER_LOCK)
+    if not os.path.exists(path):
+        raise SystemExit(f"{RASTER_LOCK} is missing: the raster fonts must be pinned")
+    pin = json.load(open(path))["families"].get(family)
+    if not pin:
+        raise SystemExit(f"{family} has no pin in {RASTER_LOCK}")
+    raw = fetch(pin["source"])
+    got = hashlib.sha256(raw).hexdigest()
+    if got != pin["sha256"]:
+        raise SystemExit(f"INTEGRITY MISMATCH for {family}: pinned {pin['sha256']}, fetched {got}")
+    return raw
 
 
 def build_raster():
@@ -190,10 +192,8 @@ def build_raster():
     from fontTools.varLib import instancer
     os.makedirs(RASTER_DIR, exist_ok=True)
     for family, weight in RASTER_FACES:
-        tmp = os.path.join(HERE, "_raster.woff2")
-        open(tmp, "wb").write(_raw(CSS_URL, family))
-        font = TTFont(tmp)
-        os.remove(tmp)
+        # Keep the source font's head.modified, so a rebuild is byte-stable.
+        font = TTFont(io.BytesIO(_raw(family)), recalcTimestamp=False)
         font.flavor = None
         licence = {n: font["name"].getDebugName(n) for n in LICENCE_NAMES}
         axes = {a.axisTag: a.defaultValue for a in font["fvar"].axes}

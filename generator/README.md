@@ -83,10 +83,7 @@ and its record must say where the partner's written approval lives.
 `python3 style.py --check` validates the directory on its own. Like art, a style is
 drawn only and never signed: changing one is rebuild + re-bake, never re-sign.
 
-**PNG fonts.** `imaging/fonts/` holds the static faces the PNGs and OG cards are drawn
-with, because the rasterizer can't read the variable faces in `fonts.css`. Rebuild them
-with `embed_fonts.py raster`. Both families are under the SIL Open Font License, in
-`imaging/fonts/OFL.txt`.
+**PNG fonts.** `imaging/fonts/` holds the static faces the PNGs and OG cards are drawn with, because the rasterizer can't read the variable faces in `fonts.css`. Rebuild them with `embed_fonts.py raster`, which fetches the upstream files pinned in `raster_fonts.lock.json`. Both families are under the SIL Open Font License. The license text is in `imaging/fonts/OFL.txt`.
 
 **Badge designs.** A `credentials.json` row may carry a `design`, set by Andamio
 (`gen.DESIGNS`). Without one, a badge shows the `COURSE` and `MODULE` labels.
