@@ -26,10 +26,7 @@ here with its own `npm ci` CI job, leaving `generator-tests` untouched.
    `var(--token, <fallback>)`; resvg does not support `var()`, so it would render
    a solid black disc. `inlineCssVars()` replaces each with `gen.py`'s literal
    palette fallback (lossless, deterministic).
-2. **Embedded fonts.** Fonts are base64 `@font-face` in `generator/fonts.css`;
-   resvg does not parse those. `loadFontBuffers()` decodes the woff2 blobs and
-   hands them to resvg (`loadSystemFonts: false`) so glyphs render from the exact
-   embedded fonts — no system-font dependency.
+2. **Static fonts.** The badges embed variable fonts as base64 `@font-face` rules (`generator/fonts.css`). resvg does not parse those rules, and it can't read a variable font's weight or match a font with no name table. `fonts/` holds static, named faces made from the same families: Archivo 600 and 800, and Spline Sans Mono 400. `loadFontFiles()` hands their paths to resvg with `loadSystemFonts: false`, so the build never depends on the host's fonts. Rebuild them with `generator/embed_fonts.py raster`.
 
 ## Determinism
 

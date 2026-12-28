@@ -3,13 +3,13 @@
 // Rasterizes each committed badge SVG to a native-ratio 1024x1024 PNG using
 // resvg (deterministic, offline, no Chromium/system-font dependency).
 //
-// Font handling: the badge SVGs bake their fonts as base64 woff2
-// @font-face rules (generator/fonts.css, inlined by gen.py). resvg does NOT
-// parse base64 @font-face from CSS — it matches font-family names against fonts
-// it is given. So we decode the woff2 blobs out of fonts.css and hand them to
-// resvg as fontBuffers with loadSystemFonts:false: exactly our embedded fonts,
-// no system-font dependency, deterministic. (embed_fonts.py strips the name
-// table, so a defaultFontFamily is set as the match fallback.)
+// Font handling: the badge SVGs bake their fonts as base64 woff2 @font-face
+// rules, which resvg does NOT parse. It matches font-family and font-weight
+// against font files it is given, and it can read neither a variable font's
+// weight axis nor a font with no name table, which is what fonts.css holds
+// (credential-badges#156). So it gets static, named faces made from the same
+// upstream fonts by `embed_fonts.py raster` (imaging/fonts/), with
+// loadSystemFonts:false so the build never depends on the host's fonts.
 //
 // The work-list is the set of committed badges/*.svg (excluding _-prefixed
 // protected files) — build.py writes exactly the non-skipped registry set and
@@ -28,7 +28,7 @@ import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = dirname(HERE);
-const FONTS_CSS = join(REPO, "generator", "fonts.css");
+const FONTS_DIR = join(HERE, "fonts");
 const BADGES_DIR = join(REPO, "badges");
 
 export const PNG_SIZE = 1024;
@@ -73,34 +73,26 @@ export function inlineCssVars(svg: string): string {
   return out;
 }
 
-/** Decode every `data:font/woff2;base64,...` blob in fonts.css into a Buffer.
- *  These are the exact fonts the SVGs embed, so resvg renders identical glyphs. */
-export function loadFontBuffers(fontsCssPath: string = FONTS_CSS): Buffer[] {
-  const css = readFileSync(fontsCssPath, "utf8");
-  const re = /data:font\/woff2;base64,([A-Za-z0-9+/=]+)/g;
-  const buffers: Buffer[] = [];
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(css)) !== null) {
-    buffers.push(Buffer.from(m[1], "base64"));
-  }
-  if (buffers.length === 0) {
-    throw new Error(`no base64 woff2 @font-face found in ${fontsCssPath}`);
-  }
-  return buffers;
+/** The static font files resvg draws with, one per family and weight in use. */
+export function loadFontFiles(dir: string = FONTS_DIR): string[] {
+  const files = readdirSync(dir)
+    .filter((n) => n.endsWith(".ttf"))
+    .sort()
+    .map((n) => join(dir, n));
+  if (files.length === 0) throw new Error(`no .ttf font files in ${dir}`);
+  return files;
 }
 
 /** Rasterize an SVG string to a PNG Buffer at `width`x`width` (badges are
  *  square, viewBox 0 0 1024 1024). Fonts are supplied explicitly. */
 export function rasterize(
   svg: string,
-  fontBuffers: Buffer[],
+  fontFiles: string[],
   width: number = PNG_SIZE,
 ): Buffer {
-  // Built as a value, not inline in the options literal: the resvg-js typings
-  // omit `fontBuffers`, which the runtime reads, so a literal fails excess-property checks.
   const font = {
     loadSystemFonts: false, // determinism: never depend on the host's fonts
-    fontBuffers,
+    fontFiles,
     defaultFontFamily: "Archivo",
   };
   const resvg = new Resvg(inlineCssVars(svg), {
@@ -116,12 +108,12 @@ function isProtected(name: string): boolean {
 }
 
 function main(argv: string[]): void {
-  const fontBuffers = loadFontBuffers();
+  const fontFiles = loadFontFiles();
 
   if (argv.length >= 2) {
     // Single-file mode (used by the spot-check and tests).
     const [inPath, outPath] = argv;
-    const png = rasterize(readFileSync(inPath, "utf8"), fontBuffers);
+    const png = rasterize(readFileSync(inPath, "utf8"), fontFiles);
     writeFileSync(outPath, png);
     console.error(`rasterized ${inPath} -> ${outPath} (${png.length} bytes)`);
     return;
@@ -134,7 +126,7 @@ function main(argv: string[]): void {
   let count = 0;
   for (const name of svgs) {
     const svg = readFileSync(join(BADGES_DIR, name), "utf8");
-    const png = rasterize(svg, fontBuffers);
+    const png = rasterize(svg, fontFiles);
     writeFileSync(join(BADGES_DIR, name.replace(/\.svg$/, ".png")), png);
     count++;
   }

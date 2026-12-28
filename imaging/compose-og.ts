@@ -14,7 +14,7 @@ import { Resvg } from "@resvg/resvg-js";
 import { readFileSync, writeFileSync, readdirSync } from "node:fs";
 import { dirname, join, basename } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadFontBuffers, inlineCssVars } from "./rasterize.ts";
+import { loadFontFiles, inlineCssVars } from "./rasterize.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const BADGES_DIR = join(dirname(HERE), "badges");
@@ -24,10 +24,8 @@ export const OG_HEIGHT = 630;
 
 /** Rasterize a 1200x630 composition SVG to a PNG Buffer. Width-fit at OG_WIDTH
  *  reproduces the 1200x630 viewBox exactly (aspect ratio is authored in). */
-export function rasterizeCard(svg: string, fontBuffers: Buffer[]): Buffer {
-  // Built as a value, not inline in the options literal: the resvg-js typings
-  // omit `fontBuffers`, which the runtime reads, so a literal fails excess-property checks.
-  const font = { loadSystemFonts: false, fontBuffers, defaultFontFamily: "Archivo" };
+export function rasterizeCard(svg: string, fontFiles: string[]): Buffer {
+  const font = { loadSystemFonts: false, fontFiles, defaultFontFamily: "Archivo" };
   const resvg = new Resvg(inlineCssVars(svg), {
     fitTo: { mode: "width", value: OG_WIDTH },
     font,
@@ -38,13 +36,13 @@ export function rasterizeCard(svg: string, fontBuffers: Buffer[]): Buffer {
 function main(argv: string[]): void {
   const compDir = argv[0];
   if (!compDir) throw new Error("usage: compose-og.ts <composition-dir>");
-  const fontBuffers = loadFontBuffers();
+  const fontFiles = loadFontFiles();
 
   const cards = readdirSync(compDir).filter((n) => n.endsWith(".og.svg"));
   let count = 0;
   for (const name of cards) {
     const svg = readFileSync(join(compDir, name), "utf8");
-    const png = rasterizeCard(svg, fontBuffers);
+    const png = rasterizeCard(svg, fontFiles);
     const out = join(BADGES_DIR, basename(name).replace(/\.og\.svg$/, ".og.png"));
     writeFileSync(out, png);
     count++;
